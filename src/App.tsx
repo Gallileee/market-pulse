@@ -1,25 +1,41 @@
 import { useCallback, useMemo, useState } from 'react';
-import { fetchGlobal, fetchHistory, fetchMarkets, type Currency, type Range } from './api';
+import { CURRENCIES, fetchGlobal, fetchHistory, fetchMarkets, type Currency, type Range } from './api';
 import { makeFormatters } from './format';
-import { useAsync, useLocalStorage, useNow, useTheme } from './hooks';
+import { useAsync, useLocalStorage, useNow, usePortfolio, usePrices, useTheme, useView } from './hooks';
 import { CoinDetail } from './components/CoinDetail';
 import { MarketTable } from './components/MarketTable';
+import { Portfolio } from './components/Portfolio';
 import { StatTiles } from './components/StatTiles';
 import './App.css';
 
-const CURRENCIES: Currency[] = ['usd', 'eur', 'czk'];
 const REFRESH_MS = 60_000;
+
+const isCurrency = (v: unknown) => CURRENCIES.includes(v as Currency);
+const isIdList = (v: unknown) => Array.isArray(v) && v.every((id) => typeof id === 'string');
 
 export default function App() {
   const { theme, toggle } = useTheme();
-  const [currency, setCurrency] = useLocalStorage<Currency>('mp:currency', 'usd');
-  const [watchlist, setWatchlist] = useLocalStorage<string[]>('mp:watchlist', ['bitcoin', 'ethereum']);
+  const view = useView();
+  const [currency, setCurrency] = useLocalStorage<Currency>('mp:currency', 'usd', isCurrency);
+  const [watchlist, setWatchlist] = useLocalStorage<string[]>('mp:watchlist', ['bitcoin', 'ethereum'], isIdList);
   const [selectedId, setSelectedId] = useState('bitcoin');
   const [range, setRange] = useState<Range>('7');
 
+  // The rate limit is tight, so each view asks only for what it shows.
+  const onMarkets = view === 'markets';
   const markets = useAsync((s) => fetchMarkets(currency, s), [currency], REFRESH_MS);
-  const global = useAsync((s) => fetchGlobal(s), [], REFRESH_MS * 2);
-  const history = useAsync((s) => fetchHistory(selectedId, currency, range, s), [selectedId, currency, range]);
+  const global = useAsync((s) => fetchGlobal(s), [], REFRESH_MS * 2, onMarkets);
+  const history = useAsync(
+    (s) => fetchHistory(selectedId, currency, range, s),
+    [selectedId, currency, range],
+    undefined,
+    onMarkets,
+  );
+
+  const portfolio = usePortfolio();
+  const heldIds = view === 'portfolio' ? portfolio.holdings.map((h) => h.coin.id) : [];
+  const held = usePrices(heldIds, REFRESH_MS);
+  const live = heldIds.length ? held : markets;
 
   const fmt = useMemo(() => makeFormatters(currency), [currency]);
   const selected = markets.data?.find((c) => c.id === selectedId);
@@ -37,7 +53,12 @@ export default function App() {
     }
   }, []);
 
-  const error = markets.error ?? global.error;
+  const error = markets.error ?? global.error ?? held.error;
+  const reloadAll = () => {
+    markets.reload();
+    global.reload();
+    held.reload();
+  };
 
   return (
     <div className="app">
@@ -50,14 +71,20 @@ export default function App() {
           <span>Market Pulse</span>
         </div>
 
+        <nav className="segmented" aria-label="Views">
+          <a href="#markets" aria-current={view === 'markets' ? 'page' : undefined}>
+            Markets
+          </a>
+          <a href="#portfolio" aria-current={view === 'portfolio' ? 'page' : undefined}>
+            Portfolio
+          </a>
+        </nav>
+
         <div className="topbar-actions">
           <LiveStatus
-            updatedAt={markets.updatedAt}
-            loading={markets.loading}
-            onRefresh={() => {
-              markets.reload();
-              global.reload();
-            }}
+            updatedAt={live.updatedAt}
+            loading={live.loading}
+            onRefresh={reloadAll}
           />
           <div className="segmented" role="radiogroup" aria-label="Currency">
             {CURRENCIES.map((c) => (
@@ -84,35 +111,41 @@ export default function App() {
       {error && (
         <div className="banner" role="alert">
           <span>{error.message}</span>
-          <button
-            className="btn"
-            onClick={() => {
-              markets.reload();
-              global.reload();
-            }}
-          >
+          <button className="btn" onClick={reloadAll}>
             Retry
           </button>
         </div>
       )}
 
       <main>
-        <StatTiles global={global.data} coins={markets.data} currency={currency} fmt={fmt} />
-        <div className="layout">
-          <div id="detail" className="layout-detail">
-            <CoinDetail coin={selected} history={history} range={range} onRange={setRange} fmt={fmt} theme={theme} />
-          </div>
-          <div className="layout-table">
-            <MarketTable
-              coins={markets.data}
-              fmt={fmt}
-              selectedId={selectedId}
-              onSelect={select}
-              watchlist={watchlist}
-              onToggleWatch={toggleWatch}
-            />
-          </div>
-        </div>
+        {view === 'portfolio' ? (
+          <Portfolio
+            store={portfolio}
+            prices={held.prices}
+            failed={!!held.error}
+            coins={markets.data}
+            currency={currency}
+          />
+        ) : (
+          <>
+            <StatTiles global={global.data} coins={markets.data} currency={currency} fmt={fmt} />
+            <div className="layout">
+              <div id="detail" className="layout-detail">
+                <CoinDetail coin={selected} history={history} range={range} onRange={setRange} fmt={fmt} theme={theme} />
+              </div>
+              <div className="layout-table">
+                <MarketTable
+                  coins={markets.data}
+                  fmt={fmt}
+                  selectedId={selectedId}
+                  onSelect={select}
+                  watchlist={watchlist}
+                  onToggleWatch={toggleWatch}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
       <footer className="footer muted">

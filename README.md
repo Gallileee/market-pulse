@@ -3,13 +3,16 @@
 [![status](https://img.shields.io/endpoint?url=https%3A%2F%2Fgallileee.github.io%2Fpulsewatch%2Fbadge%2Fmarket-pulse.json)](https://gallileee.github.io/pulsewatch/)
 
 A live crypto market dashboard: the top 50 coins with prices, 1h / 24h / 7d moves and
-7-day sparklines, a detailed price chart with volume, market-wide stats and a personal watchlist.
+7-day sparklines, a detailed price chart with volume, market-wide stats, a personal watchlist and a
+portfolio that shows what your coins are worth now against what you paid.
 Built with React, TypeScript and Vite on top of the free CoinGecko API, so it runs with no keys
 and no backend.
 
 **Live demo: https://gallileee.github.io/market-pulse/**. Its uptime is watched every 5 minutes by
 [Pulsewatch](https://github.com/Gallileee/pulsewatch), on the
 [status page](https://gallileee.github.io/pulsewatch/); the badge above follows it.
+
+![The portfolio with example holdings: value, profit or loss and share of each coin](docs/portfolio.png)
 
 ## What's in it
 
@@ -20,6 +23,9 @@ and no backend.
 - **Coin detail**: an interactive area chart with volume bars (24H / 7D / 1M / 3M / 1Y), a
   crosshair legend showing the price and time under the cursor, the 24 h low–high range with
   the current price marked, and key stats (market cap, volume, all-time high, supply).
+- **Portfolio** (`#portfolio`): enter how much of a coin you hold and what you paid in total, and
+  see its current value, profit or loss and share. Any coin CoinGecko lists works, not just the
+  top 50. Holdings can be edited and removed (with undo), and stay in your browser's `localStorage`.
 - **USD / EUR / CZK** switch, **light and dark theme** (follows the system, remembers your choice,
   no flash on load), and a layout that works from a phone up to a wide monitor.
 - **Live data** refreshed every minute while the tab is visible, with a "updated Xs ago"
@@ -34,7 +40,15 @@ npm run dev
 ```
 
 Then open the URL Vite prints (http://localhost:5173 by default). `npm run build` type-checks and
-produces a static build in `dist/` that can be hosted anywhere (Vercel, Netlify, GitHub Pages).
+produces a static build in `dist/`, with paths set for GitHub Pages (`base` in `vite.config.ts`).
+
+```bash
+npm test           # unit tests (Vitest)
+npm run lint
+npm run typecheck
+```
+
+Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 
 ## How it's put together
 
@@ -42,10 +56,12 @@ produces a static build in `dist/` that can be hosted anywhere (Vercel, Netlify,
 |---|---|
 | `src/api.ts` | Typed CoinGecko client with a small in-memory cache, so switching coins, ranges and currencies doesn't burn the free rate limit. |
 | `src/hooks.ts` | `useAsync` (loading / error / auto-refresh, drops stale data when the currency changes), `useLocalStorage`, `useTheme`, `useFlash`. |
+| `src/portfolio.ts` | The portfolio's logic without React: reading typed numbers, valuing holdings, loading and saving them. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
 | `src/components/PriceChart.tsx` | The main chart, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. |
 | `src/components/Sparkline.tsx` | A dependency-free SVG sparkline for the table. |
-| `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx` | The three main parts of the screen. |
+| `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx` | The three main parts of the markets view. |
+| `src/components/Portfolio.tsx`, `HoldingForm.tsx`, `CoinPicker.tsx` | The portfolio view, its form, and the coin search (a keyboard-operable combobox). |
 
 Some details worth pointing out:
 
@@ -55,6 +71,24 @@ Some details worth pointing out:
   with `aria-pressed`, the charts have text alternatives, and everything works from the keyboard.
 - Animations respect `prefers-reduced-motion`.
 
+## How the portfolio counts
+
+- **No exchange rates.** CoinGecko prices every held coin in USD, EUR and CZK in one request. Value
+  and share use the currency chosen at the top. Profit or loss stays in the currency you paid in,
+  with a separate total for each, because converting the cost would need the rate of the purchase day.
+- **Missing and old prices are shown as such.** A coin without a price is left out of the value and
+  profit, and the page says so. A price older than 10 minutes carries its time or date: CoinGecko
+  still returns months-old prices for some coins that have stopped trading.
+- **Numbers** can be typed as `0.5`, `0,5`, `1 234,50` or `1,234.50`. `1,234` is refused with a
+  question, since it can mean 1.234 or 1234.
+- **Damaged saved data** doesn't break the page: readable holdings are kept and the original text is
+  copied to `mp:portfolio:unreadable`.
+
+Limits: up to 100 holdings, in one browser, with no export or sync, so clearing the site's data
+deletes them. Every purchase is its own row; sales, fees and tax are not tracked.
+
+Next: export and import as a file, and the portfolio's value over time.
+
 ## Data
 
 Market data comes from the public [CoinGecko API](https://www.coingecko.com/en/api). The free tier
@@ -63,4 +97,4 @@ If the API does answer "too many requests", the client backs off and retries, an
 the last good data instead of an empty screen.
 
 Every push to `main` is built and published to GitHub Pages by `.github/workflows/deploy.yml`.
-This is a demo project, not financial advice.
+This is a demo project, not financial advice. The portfolio only adds up what you typed in.

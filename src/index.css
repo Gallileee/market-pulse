@@ -12,6 +12,7 @@
   --text-faint: #9aa2af;
   --accent: #4f46e5;
   --accent-soft: rgba(79, 70, 229, 0.1);
+  --accent-solid: #4f46e5; /* under white text, in both themes */
 
   --up: #16a34a;
   --up-fill: rgba(22, 163, 74, 0.22);

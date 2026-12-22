@@ -127,7 +127,8 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
-.segmented button {
+.segmented button,
+.segmented a {
   border: 0;
   background: transparent;
   padding: 5px 11px;
@@ -138,11 +139,16 @@
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.segmented button:hover {
+.segmented a {
+  text-decoration: none;
+}
+.segmented button:hover,
+.segmented a:hover {
   color: var(--text);
 }
 .segmented button[aria-selected='true'],
-.segmented button[aria-checked='true'] {
+.segmented button[aria-checked='true'],
+.segmented a[aria-current] {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow), 0 0 0 1px var(--border);
@@ -170,6 +176,19 @@
 }
 .btn:hover {
   background: var(--surface-2);
+}
+.btn.primary {
+  padding: 9px 16px;
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-solid) 88%, #000);
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .pill {
@@ -660,6 +679,258 @@ tbody tr.selected {
   text-align: center;
 }
 
+/* ---------- portfolio ---------- */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+/* Fixed, so it is in sight wherever the removed row was. */
+.undo {
+  position: fixed;
+  z-index: 20;
+  bottom: 16px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+.undo span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.layout.portfolio .layout-table:focus {
+  outline: none;
+}
+.tiles-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.tiles-3 .tile-value {
+  overflow-wrap: anywhere;
+}
+.tile-value small {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.tile-wait,
+.cell-wait {
+  display: inline-block;
+  width: 64px;
+  height: 14px;
+  vertical-align: middle;
+}
+.tile-wait {
+  width: 140px;
+  height: 24px;
+}
+
+.layout.portfolio {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.holding-form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.holding-form h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.field label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.field input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+.field select {
+  width: auto;
+  flex: none;
+}
+.field input:focus,
+.field select:focus {
+  border-color: var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+.field input[aria-invalid='true'] {
+  border-color: var(--down);
+}
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+.field-hint,
+.field-error {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.field-error {
+  color: var(--down);
+}
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+.form-actions .primary {
+  flex: 1;
+}
+
+.picker {
+  position: relative;
+}
+.picker-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.picker-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.picker-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.picker-list li[aria-selected='true'] {
+  background: var(--surface-2);
+}
+.picker-list img,
+.coin-blank {
+  flex: none;
+  border-radius: 50%;
+}
+.picker-list .coin-symbol,
+.holdings .coin-symbol {
+  color: var(--text-muted);
+}
+.picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-rank {
+  margin-left: auto;
+  font-size: 12px;
+}
+.picker-more {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.picker-note {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.picker-note:not(:empty) {
+  padding: 8px;
+}
+.coin-blank {
+  display: inline-grid;
+  place-items: center;
+  background: var(--track);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.holdings tbody tr,
+.holdings .coin {
+  cursor: default;
+}
+.holdings td {
+  vertical-align: top;
+}
+.holdings .strong {
+  font-weight: 600;
+}
+.cell-sub,
+.cell-note {
+  display: block;
+  font-size: 12px;
+}
+.cell-note {
+  max-width: 130px;
+  margin-left: auto;
+  white-space: normal;
+  color: var(--text-muted);
+}
+.cell-share .mini-bar {
+  width: 64px;
+  margin-left: auto;
+}
+.cell-actions .icon-btn {
+  display: inline-grid;
+  margin-left: 4px;
+}
+.empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.empty p:last-child {
+  margin: 4px 0 0;
+}
+.table-notes {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.table-notes p {
+  max-width: 75ch;
+  margin: 0;
+}
+.table-notes p + p {
+  margin-top: 6px;
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1399px) {
   .hide-lg {
@@ -731,5 +1002,107 @@ tbody tr.selected {
   th,
   td {
     padding: 9px 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .layout-detail,
+  .field input {
+    scroll-margin-top: 125px;
+  }
+  .topbar nav {
+    order: 3;
+    width: 100%;
+  }
+  .topbar nav a {
+    flex: 1;
+    padding: 8px 11px;
+    text-align: center;
+  }
+  .holding-form input,
+  .holding-form select {
+    height: 44px;
+    font-size: 16px; /* smaller makes iOS zoom in */
+  }
+}
+/* Where the table would not fit, every holding becomes a block of labelled figures. */
+@media (max-width: 900px) {
+  .holdings,
+  .holdings tbody {
+    display: block;
+  }
+  .holdings thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .holdings tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    padding: 14px;
+  }
+  .holdings td {
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .holdings td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .holdings .cell-coin {
+    align-self: center;
+  }
+  .holdings .coin-name {
+    max-width: none;
+    white-space: normal;
+  }
+  .holdings .cell-actions {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: right;
+  }
+  .holdings .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .cell-note,
+  .cell-share .mini-bar {
+    margin-left: 0;
+  }
+}
+@media (max-width: 1279px) {
+  .tiles-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .layout.portfolio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'table' 'detail';
+  }
+  .layout.portfolio.is-empty {
+    grid-template-areas: 'detail' 'table';
+  }
+  .layout.portfolio .layout-detail {
+    position: static;
+  }
+}
+@media (max-width: 520px) {
+  .tiles-3 .tile:first-child {
+    grid-column: 1 / -1;
+  }
+  .tiles-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
