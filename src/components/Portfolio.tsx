@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { CURRENCIES, type Coin, type Currency, type Prices } from '../api';
 import { formatAmount, formatShare, makeFormatters, trend, type Formatters } from '../format';
-import { useNow, type PortfolioStore } from '../hooks';
+import { useNow, type PortfolioStore, type Theme } from '../hooks';
 import { BACKUP_KEY, MAX_HOLDINGS, valuePortfolio, type Holding, type Row } from '../portfolio';
 import {
   fileName,
@@ -15,6 +15,7 @@ import {
 import { CoinIcon } from './CoinPicker';
 import { HoldingForm } from './HoldingForm';
 import { ImportDialog } from './ImportDialog';
+import { ValueChart } from './ValueChart';
 
 const formatters = Object.fromEntries(CURRENCIES.map((c) => [c, makeFormatters(c)])) as Record<Currency, Formatters>;
 
@@ -33,9 +34,10 @@ interface Props {
   failed: boolean;
   coins?: Coin[];
   currency: Currency;
+  theme: Theme;
 }
 
-export function Portfolio({ store, prices, failed, coins, currency }: Props) {
+export function Portfolio({ store, prices, failed, coins, currency, theme }: Props) {
   const { holdings, change } = store;
   const now = useNow(30_000);
   const fmt = formatters[currency];
@@ -209,6 +211,19 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
             ))}
           </div>
         </section>
+      )}
+
+      {rows.length > 0 && (
+        <ValueChart
+          holdings={holdings}
+          coinIds={[...new Set(rows.map((r) => r.holding.coin.id))]}
+          prices={prices}
+          ready={!pending}
+          currency={currency}
+          fmt={fmt}
+          theme={theme}
+          now={now}
+        />
       )}
 
       <div className={`layout portfolio ${rows.length ? '' : 'is-empty'}`}>

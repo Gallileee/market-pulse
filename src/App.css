@@ -935,6 +935,46 @@ tbody tr.selected {
   margin-top: 6px;
 }
 
+/* ---------- value over time ---------- */
+.value-chart {
+  margin-bottom: 16px;
+}
+.value-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+.value-chart-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.value-chart-head p {
+  max-width: 75ch;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.value-chart-notes {
+  margin-top: 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.value-chart-notes p {
+  max-width: 90ch;
+  margin: 0;
+}
+.value-chart-notes > * + * {
+  margin-top: 6px;
+}
+.value-chart-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 /* ---------- portfolio file ---------- */
 .table-toolbar h2 {
   margin: 0;

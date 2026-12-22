@@ -32,6 +32,10 @@ export class FakeApi {
   /** Status to answer with instead of data. */
   broken: Partial<Record<Endpoint, number>> = {};
   prices: Record<string, number> = Object.fromEntries([...COINS, VERTCOIN].map((c) => [c.id, c.usd]));
+  /** Coins whose prices begin only this many days ago. */
+  youngerThan: Record<string, number> = {};
+  /** Status to answer with to a history request of one coin. */
+  brokenCoins: Record<string, number> = {};
   requests: { endpoint: Endpoint; url: URL }[] = [];
   unexpected: string[] = [];
 
@@ -69,10 +73,18 @@ export class FakeApi {
   }
 
   history(id: string, rate: number, days: number) {
+    const price = (share: number) => this.prices[id] * rate * (0.8 + 0.2 * share);
+    if (days > 90) {
+      // Like CoinGecko: one price at each midnight UTC, the first one short of a year ago, and the current one.
+      const midnight = Math.floor(NOW.getTime() / 86_400_000) * 86_400_000;
+      const first = Math.min(days - 1, this.youngerThan[id] ?? days);
+      const daily = Array.from({ length: first + 1 }, (_, i) => [midnight - (first - i) * 86_400_000, price(1 - (first - i) / days)]);
+      return { prices: [...daily, [NOW.getTime(), price(1)]], total_volumes: daily };
+    }
     const step = (days * 86_400_000) / 60;
     const prices = Array.from({ length: 61 }, (_, i) => [
       NOW.getTime() - (60 - i) * step,
-      this.prices[id] * rate * (0.8 + (0.2 * i) / 60),
+      price(i / 60),
     ]);
     return { prices, total_volumes: prices.map(([t]) => [t, 1e9]) };
   }
@@ -131,7 +143,8 @@ export const test = base.extend<{ api: FakeApi }>({
             return route.abort();
           }
           api.requests.push({ endpoint: answer.endpoint, url });
-          const broken = api.broken[answer.endpoint];
+          const coin = /coins\/([^/]+)\/market_chart/.exec(url.pathname)?.[1];
+          const broken = (coin && api.brokenCoins[coin]) || api.broken[answer.endpoint];
           return route.fulfill({ status: broken ?? 200, json: broken ? {} : answer.body });
         },
       );

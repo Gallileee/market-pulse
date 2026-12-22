@@ -23,7 +23,6 @@ export default function App() {
 
   // The rate limit is tight, so each view asks only for what it shows.
   const onMarkets = view === 'markets';
-  const markets = useAsync((s) => fetchMarkets(currency, s), [currency], REFRESH_MS);
   const global = useAsync((s) => fetchGlobal(s), [], REFRESH_MS * 2, onMarkets);
   const history = useAsync(
     (s) => fetchHistory(selectedId, currency, range, s),
@@ -35,6 +34,8 @@ export default function App() {
   const portfolio = usePortfolio();
   const heldIds = view === 'portfolio' ? portfolio.holdings.map((h) => h.coin.id) : [];
   const held = usePrices(heldIds, REFRESH_MS);
+  // Next to holdings the list only feeds the coin picker, which needs no fresh prices.
+  const markets = useAsync((s) => fetchMarkets(currency, s), [currency], heldIds.length ? undefined : REFRESH_MS);
   const live = heldIds.length ? held : markets;
 
   const fmt = useMemo(() => makeFormatters(currency), [currency]);
@@ -126,6 +127,7 @@ export default function App() {
             failed={!!held.error}
             coins={markets.data}
             currency={currency}
+            theme={theme}
           />
         ) : (
           <>

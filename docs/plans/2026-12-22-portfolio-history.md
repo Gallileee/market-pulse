@@ -21,10 +21,10 @@ the error next to it.
 
 ## 3. Value over time
 
-- [ ] Today's amounts at past prices, in the displayed currency, and the page says exactly that.
-- [ ] One request per coin and currency serves every range, is kept for the day, and requests run one
+- [x] Today's amounts at past prices, in the displayed currency, and the page says exactly that.
+- [x] One request per coin and currency serves every range, is kept for the day, and requests run one
       after another within a budget.
-- [ ] Coins without prices, with a failed request, or younger than the range are named; a change in
+- [x] Coins without prices, with a failed request, or younger than the range are named; a change in
       percent is shown only when every coin has prices from the start.
 
 Out of scope: a purchase history, exchange-rate conversion, sync between devices.

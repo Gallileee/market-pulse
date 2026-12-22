@@ -79,7 +79,7 @@ export interface Loaded<T> {
 const BASE = 'https://api.coingecko.com/api/v3';
 const cache = new Map<string, { at: number; data: unknown }>();
 
-function wait(ms: number, signal?: AbortSignal) {
+export function wait(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const id = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => {
@@ -130,7 +130,7 @@ async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promis
   if (!res.ok) {
     return fail(
       res.status === 429
-        ? 'The free API is rate limited (about 30 requests a minute). Give it a moment and retry.'
+        ? 'The free API is rate limited to a few requests a minute. Give it a minute and retry.'
         : `The data provider answered with an error (${res.status}).`,
       res.status,
     );

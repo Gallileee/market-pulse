@@ -71,7 +71,7 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
             theme={theme}
             fmt={fmt}
             intraday={range === '1' || range === '7'}
-            rangeLabel={current.long}
+            period={`over ${current.long}`}
           />
         ) : history.error ? (
           <div className="chart-placeholder">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchPrices, type Loaded, type Prices } from './api';
+import { fetchPrices, type Currency, type Loaded, type Prices } from './api';
+import { loadHistories, type Histories } from './history';
 import { loadHoldings, mergePrices, saveHoldings, STORAGE_KEY, type Holding } from './portfolio';
 
 export interface AsyncState<T> {
@@ -29,6 +30,7 @@ export function useAsync<T>(
   const key = JSON.stringify(deps);
   const lastKey = useRef(key);
   const loadRef = useRef(load);
+  const askedAt = useRef(0);
 
   // Keep the latest loader without making it a dependency (it is a new arrow
   // function on every render). Declared first so it runs before the fetch below.
@@ -41,6 +43,7 @@ export function useAsync<T>(
     const controller = new AbortController();
     const depsChanged = lastKey.current !== key;
     lastKey.current = key;
+    askedAt.current = Date.now();
     setState((s) => (depsChanged ? { loading: true } : { ...s, loading: true, error: undefined }));
 
     loadRef
@@ -55,10 +58,17 @@ export function useAsync<T>(
 
   useEffect(() => {
     if (!refreshMs) return;
-    const id = setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState === 'visible') setTick((t) => t + 1);
-    }, refreshMs);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(refresh, refreshMs);
+    // Refreshing may have been off for a while; then the next one is already due.
+    const overdue = askedAt.current > 0 && Date.now() - askedAt.current >= refreshMs;
+    const due = overdue ? setTimeout(refresh) : undefined;
+    return () => {
+      clearInterval(id);
+      clearTimeout(due);
+    };
   }, [refreshMs]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
@@ -174,6 +184,54 @@ export function usePrices(ids: string[], refreshMs: number) {
     refreshMs,
   );
   return { ...state, prices };
+}
+
+interface HistoriesState {
+  currency: Currency;
+  loaded: Histories;
+  /** The last run that came to its end. */
+  finished?: string;
+  error?: Error;
+}
+
+const NOTHING: Histories = {};
+
+/**
+ * Daily prices of the given coins over the last year. What has arrived stays while more is
+ * loading; `day` is part of the request, so an open page asks again after midnight.
+ */
+export function useHistories(ids: string[], currency: Currency, limit: number, day: number, enabled: boolean) {
+  const [state, setState] = useState<HistoriesState>({ currency, loaded: NOTHING });
+  const [attempt, setAttempt] = useState(0);
+  const inOrder = useRef(ids);
+  useEffect(() => {
+    inOrder.current = ids;
+  });
+
+  // The order follows the prices, which move all the time; that alone is no reason to start over.
+  const run = JSON.stringify([[...ids].sort(), currency, limit, day, attempt]);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const update = (more: Histories, end?: Pick<HistoriesState, 'finished' | 'error'>) => {
+      if (controller.signal.aborted) return;
+      setState((s) => ({ currency, loaded: { ...(s.currency === currency ? s.loaded : NOTHING), ...more }, ...end }));
+    };
+    loadHistories({ ids: inOrder.current, currency, limit, signal: controller.signal, onLoaded: update })
+      .then((error) => update(NOTHING, { finished: run, error }))
+      .catch(() => {
+        /* no longer needed */
+      });
+    return () => controller.abort();
+  }, [run, currency, limit, enabled]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return {
+    loaded: state.currency === currency ? state.loaded : NOTHING,
+    loading: state.finished !== run,
+    error: state.error,
+    retry,
+  };
 }
 
 export type View = 'markets' | 'portfolio';
