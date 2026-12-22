@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { CURRENCIES, type Coin, type Currency, type Prices } from '../api';
 import { formatAmount, formatShare, makeFormatters, trend, type Formatters } from '../format';
 import { useNow, type PortfolioStore, type Theme } from '../hooks';
-import { BACKUP_KEY, MAX_HOLDINGS, valuePortfolio, type Holding, type Row } from '../portfolio';
+import { BACKUP_KEY, MAX_HOLDINGS, restoreHolding, valuePortfolio, type Holding, type Row } from '../portfolio';
 import {
   fileName,
   MAX_FILE_BYTES,
@@ -19,14 +19,6 @@ import { ValueChart } from './ValueChart';
 
 const formatters = Object.fromEntries(CURRENCIES.map((c) => [c, makeFormatters(c)])) as Record<Currency, Formatters>;
 
-/** An offer to take the last removal or import back. */
-interface Undo {
-  text: string;
-  revert: (holdings: Holding[]) => Holding[];
-  /** Set when `revert` is right only for exactly this list, not for one changed since. */
-  onlyFor?: Holding[];
-}
-
 interface Props {
   store: PortfolioStore;
   prices: Prices;
@@ -38,7 +30,7 @@ interface Props {
 }
 
 export function Portfolio({ store, prices, failed, coins, currency, theme }: Props) {
-  const { holdings, change } = store;
+  const { holdings, change, undo, offerUndo } = store;
   const now = useNow(30_000);
   const fmt = formatters[currency];
   const { rows, total, costs } = useMemo(
@@ -47,8 +39,6 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
   );
   const [editing, setEditing] = useState<Holding | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const [lastUndo, setUndo] = useState<Undo | null>(null);
-  const undo = lastUndo && (!lastUndo.onlyFor || lastUndo.onlyFor === holdings) ? lastUndo : null;
   const [incoming, setIncoming] = useState<{ name: string; file: PortfolioFile } | null>(null);
   const [fileError, setFileError] = useState('');
   const [message, setMessage] = useState('');
@@ -58,9 +48,11 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
   const list = useRef<HTMLElement>(null);
 
   // The button that was pressed is gone with its row or dialog; move the focus to Undo.
+  const seenUndo = useRef(undo);
   useEffect(() => {
-    if (lastUndo) undoButton.current?.focus({ preventScroll: true });
-  }, [lastUndo]);
+    if (undo && undo !== seenUndo.current) undoButton.current?.focus({ preventScroll: true });
+    seenUndo.current = undo;
+  }, [undo]);
 
   const isPending = (r: Row) => !failed && !Object.hasOwn(prices, r.holding.coin.id);
   const pending = rows.some(isPending);
@@ -77,25 +69,25 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
         ? all.map((h) => (h.id === holding.id ? holding : h))
         : [...all, holding],
     );
-    setUndo(null);
+    offerUndo(null);
     setMessage(`Saved ${holding.coin.name}.`);
     edit(null);
     list.current?.focus({ preventScroll: true });
   };
   const remove = (holding: Holding) => {
     const index = holdings.findIndex((h) => h.id === holding.id);
-    setUndo({ text: `Removed ${holding.coin.name}`, revert: (all) => all.toSpliced(index, 0, holding) });
+    offerUndo({ text: `Removed ${holding.coin.name}`, revert: (all) => restoreHolding(all, holding, index) });
     change((all) => all.filter((h) => h.id !== holding.id));
     setMessage('');
     if (editing?.id === holding.id) edit(null);
   };
   const closeUndo = () => {
-    setUndo(null);
+    offerUndo(null);
     list.current?.focus({ preventScroll: true });
   };
   const restore = () => {
     if (undo) change(undo.revert);
-    if (undo?.onlyFor) edit(null);
+    if (editing && undo?.onlyFor) edit(null);
     setMessage('Restored.');
     closeUndo();
   };
@@ -134,9 +126,9 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
     const before = holdings;
     change(() => plan.result);
     setIncoming(null);
-    edit(null);
+    if (editing && !plan.result.includes(editing)) edit(null);
     setMessage('');
-    setUndo({
+    offerUndo({
       text:
         mode === 'replace' && before.length
           ? `Replaced your portfolio with ${plan.added} from the file`

@@ -5,6 +5,7 @@ import {
   loadHoldings,
   mergePrices,
   parseAmount,
+  restoreHolding,
   saveHoldings,
   STALE_MS,
   STORAGE_KEY,
@@ -171,6 +172,35 @@ describe('mergePrices', () => {
     expect(merged.bitcoin).toBe(prices.bitcoin);
     expect(merged.ethereum.usd).toBe(11);
     expect(merged.fresh).toBe(none);
+  });
+});
+
+describe('restoreHolding', () => {
+  const [a, b, c] = [holding('a', 1, 1), holding('b', 1, 1), holding('c', 1, 1)];
+
+  it('puts it back where it was', () => {
+    expect(restoreHolding([a, c], b, 1)).toEqual([a, b, c]);
+  });
+  it('changes nothing when it is already back', () => {
+    const all = [a, { ...b }, c];
+    expect(restoreHolding(all, b, 1)).toBe(all);
+  });
+  it('gives it a new id when the old one now belongs to something else', () => {
+    const all = restoreHolding([a, { ...b, amount: 2 }], b, 1);
+    expect(all).toHaveLength(3);
+    expect(new Set(all.map((h) => h.id)).size).toBe(3);
+  });
+});
+
+describe('mergePrices with awkward input', () => {
+  it('does not let an older answer replace a newer price', () => {
+    const older = { usd: 90, eur: 80, czk: 1800, at: NOW - 60_000 };
+    expect(mergePrices(prices, { bitcoin: older }).bitcoin).toBe(prices.bitcoin);
+  });
+
+  it('stores a coin called __proto__ like any other', () => {
+    const none = { usd: null, eur: null, czk: null, at: null };
+    expect(Object.hasOwn(mergePrices({}, Object.fromEntries([['__proto__', none]])), '__proto__')).toBe(true);
   });
 });
 

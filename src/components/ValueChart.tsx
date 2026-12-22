@@ -23,7 +23,7 @@ interface Props {
   /** The held coins, the most valuable first. */
   coinIds: string[];
   prices: Prices;
-  /** False until the current prices are known, which decide what to load first. */
+  /** True once the current prices are known or have failed; they decide what to load first. */
   ready: boolean;
   currency: Currency;
   fmt: Formatters;
@@ -31,9 +31,12 @@ interface Props {
   now: number;
 }
 
-export function ValueChart({ holdings, coinIds, prices, ready, currency, fmt, theme, now }: Props) {
+export function ValueChart({ holdings, coinIds, prices, ready: readyNow, currency, fmt, theme, now }: Props) {
   const [days, setDays] = useState<number>(90);
   const [limit, setLimit] = useState(AT_ONCE);
+  // Later prices may fail or be on their way again, which is no reason to take the chart away.
+  const [ready, setReady] = useState(readyNow);
+  if (readyNow && !ready) setReady(true);
   const period = PERIODS.find((p) => p.days === days)!;
   const today = Math.floor(now / DAY_MS);
   const { loaded, loading, error, retry } = useHistories(coinIds, currency, limit, today, ready);

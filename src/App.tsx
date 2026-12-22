@@ -34,8 +34,8 @@ export default function App() {
   const portfolio = usePortfolio();
   const heldIds = view === 'portfolio' ? portfolio.holdings.map((h) => h.coin.id) : [];
   const held = usePrices(heldIds, REFRESH_MS);
-  // Next to holdings the list only feeds the coin picker, which needs no fresh prices.
-  const markets = useAsync((s) => fetchMarkets(currency, s), [currency], heldIds.length ? undefined : REFRESH_MS);
+  // Next to holdings the list only feeds the coin picker, which needs it once but not fresh.
+  const markets = useAsync((s) => fetchMarkets(currency, s), [currency], REFRESH_MS, true, heldIds.length > 0);
   const live = heldIds.length ? held : markets;
 
   const fmt = useMemo(() => makeFormatters(currency), [currency]);
@@ -54,7 +54,7 @@ export default function App() {
     }
   }, []);
 
-  const error = markets.error ?? global.error ?? held.error;
+  const error = markets.error ?? (onMarkets ? global.error : undefined) ?? held.error;
   const reloadAll = () => {
     markets.reload();
     global.reload();

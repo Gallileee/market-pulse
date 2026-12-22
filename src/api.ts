@@ -189,17 +189,26 @@ export async function fetchHistory(
   return map(res, (r) => ({ prices: toPoints(r.prices), volumes: toPoints(r.total_volumes) }));
 }
 
+/** False for an id that would spoil a request: broken text, a list separator, or a path like "..". */
+export function isUsableId(id: string) {
+  // Not by trying encodeURIComponent: the minifier drops a call whose result is unused.
+  return id !== '__proto__' && !/\p{Surrogate}|[\s,]|^\.*$/u.test(id);
+}
+
 /**
  * Current prices of the given coins, in all currencies at once, so nothing has to
  * be converted. Every id gets an entry; one the source doesn't price has nulls.
  */
 export async function fetchPrices(ids: string[], signal?: AbortSignal): Promise<Loaded<Prices>> {
-  const res = await get<Record<string, Record<string, unknown>>>(
-    `/simple/price?ids=${ids.map(encodeURIComponent).join(',')}&vs_currencies=${CURRENCIES.join(',')}` +
-      '&include_last_updated_at=true&precision=full',
-    30_000,
-    signal,
-  );
+  const asked = ids.filter(isUsableId);
+  const res: Loaded<Record<string, Record<string, unknown>>> = asked.length
+    ? await get(
+        `/simple/price?ids=${asked.map(encodeURIComponent).join(',')}&vs_currencies=${CURRENCIES.join(',')}` +
+          '&include_last_updated_at=true&precision=full',
+        30_000,
+        signal,
+      )
+    : { data: {}, at: Date.now() };
   const num = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : null);
   return map(res, (quotes) =>
     Object.fromEntries(

@@ -112,8 +112,8 @@ Some details worth pointing out:
   is carried on and the page says since when.
 
 Limits: up to 100 holdings, in one browser, with no sync, so clearing the site's data deletes them
-unless you exported them. An import can be undone until you close the notice, change a holding or
-leave the page. Every purchase is its own row; sales, fees and tax are not tracked.
+unless you exported them. An import can be undone until you close the notice, change a holding,
+or close or reload the page. Every purchase is its own row; sales, fees and tax are not tracked.
 
 Next: dated purchases and sales, which would allow a chart of what the portfolio was really worth.
 

@@ -152,14 +152,31 @@ export function valuePortfolio(holdings: Holding[], prices: Prices, display: Cur
   return { rows, total, costs };
 }
 
-/** Adds newer prices; a coin the source has stopped pricing keeps its last price and time. */
+/**
+ * Adds newer prices; a coin the source has stopped pricing keeps its last price and time.
+ * The answer can also be an older one, standing in for a failed request.
+ */
 export function mergePrices(old: Prices, latest: Prices): Prices {
-  const merged = { ...old };
+  const merged = new Map(Object.entries(old));
   for (const [id, quote] of Object.entries(latest)) {
+    const known = merged.get(id);
     const empty = CURRENCIES.every((c) => quote[c] == null);
-    if (!empty || !Object.hasOwn(merged, id)) merged[id] = quote;
+    const older = known?.at != null && quote.at != null && quote.at < known.at;
+    if (!known || (!empty && !older)) merged.set(id, quote);
   }
-  return merged;
+  return Object.fromEntries(merged);
+}
+
+/* ---------- comparing and restoring ---------- */
+
+export const sameHolding = (a: Holding, b: Holding) =>
+  a.coin.id === b.coin.id && a.amount === b.amount && a.paid === b.paid && a.currency === b.currency;
+
+/** Puts a removed holding back, unless another tab already did; ids stay unique either way. */
+export function restoreHolding(all: Holding[], holding: Holding, index: number): Holding[] {
+  const twin = all.find((h) => h.id === holding.id);
+  if (twin && sameHolding(twin, holding)) return all;
+  return all.toSpliced(index, 0, twin ? { ...holding, id: newId() } : holding);
 }
 
 /* ---------- storage ---------- */

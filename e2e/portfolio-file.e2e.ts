@@ -131,3 +131,62 @@ test('does not add past the limit, but can still replace', async ({ page }) => {
   await button(page, 'Replace with 100 holdings').click();
   await expect(rows(page)).toHaveCount(100);
 });
+
+test('an import can still be undone after a look at the markets', async ({ page }) => {
+  await openPortfolio(page, [holding('bitcoin', 1, 50_000), holding('ethereum', 2, 9_000)]);
+  await importText(page, portfolioFile([holding('solana', 10, 1_000)]));
+  await page.getByRole('radio', { name: /Replace my portfolio/ }).check();
+  await button(page, 'Replace with 1 holding').click();
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole('link', { name: 'Markets' }).click();
+  await expect(page.getByRole('region', { name: 'Markets' })).toBeVisible();
+  await expect(button(page, 'Undo')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Portfolio' }).click();
+  // Only a fresh offer takes the focus.
+  await expect(button(page, 'Undo')).not.toBeFocused();
+  await button(page, 'Undo').click();
+  await expect(row(page, 'Ethereum')).toContainText('$9,000.00');
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test('importing leaves a half-filled form alone', async ({ page }) => {
+  await openPortfolio(page, [holding('bitcoin', 1, 50_000)]);
+  await page.getByLabel('Amount you hold').fill('12.5');
+  await importText(page, portfolioFile([holding('solana', 10, 1_000)]));
+  await button(page, 'Add 1 holding').click();
+  await expect(page.getByLabel('Amount you hold')).toHaveValue('12.5');
+  await button(page, 'Undo').click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByLabel('Amount you hold')).toHaveValue('12.5');
+});
+
+test('stops editing a holding that an import has replaced', async ({ page }) => {
+  await openPortfolio(page, [holding('bitcoin', 1, 50_000)]);
+  await button(page, 'Edit Bitcoin').click();
+  await importText(page, portfolioFile([holding('bitcoin', 2, 50_000)]));
+  await page.getByRole('radio', { name: /Replace my portfolio/ }).check();
+  await button(page, 'Replace with 1 holding').click();
+  await expect(page.getByRole('heading', { name: 'Add a holding' })).toBeVisible();
+});
+
+test('a holding brought back in another tab is not doubled by Undo', async ({ page }) => {
+  await openPortfolio(page, [holding('bitcoin', 1, 50_000), holding('ethereum', 2, 9_000)]);
+  await button(page, 'Remove Ethereum').click();
+  await page.evaluate((saved) => {
+    localStorage.setItem('mp:portfolio', saved);
+    dispatchEvent(new StorageEvent('storage', { key: 'mp:portfolio' }));
+  }, JSON.stringify({ version: 1, holdings: [holding('bitcoin', 1, 50_000), holding('ethereum', 2, 9_000)] }));
+  await expect(rows(page)).toHaveCount(2);
+  await button(page, 'Undo').click();
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test('a saved coin with an impossible id does not stop the prices of the others', async ({ page, api }) => {
+  const odd = (id: string) => ({ ...holding('solana', 1, 1), id: `odd-${id}`, coin: { id, name: 'Odd', symbol: 'odd', image: '' } });
+  await openPortfolio(page, [odd('__proto__'), odd('\ud800'), holding('bitcoin', 1, 50_000)]);
+  await expect(row(page, 'Bitcoin')).toContainText('$100,000.00');
+  await expect(row(page, 'Odd').first()).toContainText('No price');
+  await expect(page.getByRole('img', { name: /Value of today's holdings.*over 3 months/ })).toBeVisible();
+  await expect(page.getByRole('alert')).toBeHidden();
+  expect(api.count('history')).toBe(1);
+});

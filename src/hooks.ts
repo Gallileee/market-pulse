@@ -16,14 +16,16 @@ export interface AsyncState<T> {
  * Runs an async loader, re-running it when `deps` change and, optionally,
  * every `refreshMs`. Data from a previous set of deps is dropped immediately
  * (no showing USD numbers under an EUR label), while a plain refresh keeps the
- * current data on screen until the new response arrives. While `enabled` is false
- * nothing is requested and the data stays as it is.
+ * current data, or the current error, on screen until the new response arrives. While
+ * `enabled` is false nothing is requested and the data stays as it is. With `once`,
+ * refreshing ends with the first good answer.
  */
 export function useAsync<T>(
   load: (signal: AbortSignal) => Promise<Loaded<T>>,
   deps: readonly unknown[],
   refreshMs?: number,
   enabled = true,
+  once = false,
 ): AsyncState<T> {
   const [state, setState] = useState<Omit<AsyncState<T>, 'reload'>>({ loading: true });
   const [tick, setTick] = useState(0);
@@ -44,7 +46,7 @@ export function useAsync<T>(
     const depsChanged = lastKey.current !== key;
     lastKey.current = key;
     askedAt.current = Date.now();
-    setState((s) => (depsChanged ? { loading: true } : { ...s, loading: true, error: undefined }));
+    setState((s) => (depsChanged ? { loading: true } : { ...s, loading: true }));
 
     loadRef
       .current(controller.signal)
@@ -56,8 +58,9 @@ export function useAsync<T>(
     return () => controller.abort();
   }, [key, tick, enabled]);
 
+  const settled = once && state.data !== undefined && !state.error;
   useEffect(() => {
-    if (!refreshMs) return;
+    if (!refreshMs || settled) return;
     const refresh = () => {
       if (document.visibilityState === 'visible') setTick((t) => t + 1);
     };
@@ -69,7 +72,7 @@ export function useAsync<T>(
       clearInterval(id);
       clearTimeout(due);
     };
-  }, [refreshMs]);
+  }, [refreshMs, settled]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { ...state, reload };
@@ -140,6 +143,14 @@ export function useNow(ms = 1000) {
   return now;
 }
 
+/** An offer to take the last removal or import back. */
+export interface Undo {
+  text: string;
+  revert: (holdings: Holding[]) => Holding[];
+  /** Set when `revert` is right only for exactly this list, not for one changed since. */
+  onlyFor?: Holding[];
+}
+
 export interface PortfolioStore {
   holdings: Holding[];
   /** Part of the saved data could not be read. */
@@ -147,11 +158,15 @@ export interface PortfolioStore {
   /** The last change was written to the browser's storage. */
   saved: boolean;
   change: (edit: (holdings: Holding[]) => Holding[]) => void;
+  /** Kept here, so that it outlasts a visit to the other view. */
+  undo: Undo | null;
+  offerUndo: (undo: Undo | null) => void;
 }
 
 /** The holdings, saved on every change and kept in step with other open tabs. */
 export function usePortfolio(): PortfolioStore {
   const [state, setState] = useState(() => ({ ...loadHoldings(localStorage), saved: true }));
+  const [undo, offerUndo] = useState<Undo | null>(null);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -166,24 +181,24 @@ export function usePortfolio(): PortfolioStore {
     const holdings = edit(state.holdings);
     setState({ ...state, holdings, saved: saveHoldings(holdings, localStorage) });
   };
-  return { ...state, change };
+  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.holdings) ? undo : null, offerUndo };
 }
 
-/** Prices of the given coins; ones already known stay while others are loading. */
+/** Prices of the given coins; ones already known stay, with their age, while others are loading or failing. */
 export function usePrices(ids: string[], refreshMs: number) {
   const unique = [...new Set(ids)].sort();
-  const [prices, setPrices] = useState<Prices>({});
+  const [known, setKnown] = useState<{ prices: Prices; at?: number }>({ prices: {} });
   const state = useAsync(
     async (signal) => {
       if (!unique.length) return { data: undefined, at: Date.now() };
       const { data, ...rest } = await fetchPrices(unique, signal);
-      setPrices((known) => mergePrices(known, data));
+      setKnown((k) => ({ prices: mergePrices(k.prices, data), at: Math.max(k.at ?? 0, rest.at) }));
       return { data: undefined, ...rest };
     },
     unique,
     refreshMs,
   );
-  return { ...state, prices };
+  return { ...state, prices: known.prices, updatedAt: known.at };
 }
 
 interface HistoriesState {

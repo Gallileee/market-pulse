@@ -32,6 +32,16 @@ describe('fetchPrices', () => {
     expect((await api.fetchPrices(['odd', 'empty', 'absent'])).data).toEqual({ odd: none, empty: none, absent: none });
   });
 
+  it('does not ask about ids that cannot be real, and still prices the others', async () => {
+    fetchMock.mockImplementation(async () => json({ bitcoin: { usd: 1 } }));
+    const { data } = await api.fetchPrices(['__proto__', '\ud800', 'bitcoin']);
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('ids')).toBe('bitcoin');
+    expect(Object.keys(data)).toEqual(['__proto__', '\ud800', 'bitcoin']);
+    expect(data.bitcoin.usd).toBe(1);
+    await api.fetchPrices(['__proto__']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('escapes ids', async () => {
     fetchMock.mockResolvedValue(json({}));
     await api.fetchPrices(['a&b=c', 'd']);

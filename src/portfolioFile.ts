@@ -1,7 +1,8 @@
 // The portfolio as a file: writing it, reading one that may have been edited by hand
 // or be something else entirely, and working out what importing it would change.
 // The format is described in docs/portfolio-file.md.
-import { MAX_HOLDINGS, newId, readHolding, type Holding } from './portfolio';
+import { isUsableId } from './api';
+import { MAX_HOLDINGS, newId, readHolding, sameHolding, type Holding } from './portfolio';
 
 export const FORMAT = 'market-pulse-portfolio';
 export const VERSION = 1;
@@ -56,8 +57,14 @@ export function readPortfolioFile(text: string): PortfolioFile | { error: string
   const ids = new Set<string>();
   file.holdings.forEach((item: unknown, i) => {
     const h = readHolding(item);
-    if (typeof h === 'string' || h.coin.id.length > MAX_TEXT) {
-      skipped.push({ entry: i + 1, reason: typeof h === 'string' ? h : 'has a coin id that is too long' });
+    const reason =
+      typeof h === 'string'
+        ? h
+        : h.coin.id.length > MAX_TEXT
+          ? 'has a coin id that is too long'
+          : !isUsableId(h.coin.id) && 'has a coin id that CoinGecko could not have';
+    if (typeof h === 'string' || reason) {
+      skipped.push({ entry: i + 1, reason: reason as string });
       return;
     }
     if (ids.has(h.id) || h.id.length > MAX_TEXT) h.id = newId();
@@ -95,9 +102,6 @@ export interface ImportPlan {
   result: Holding[];
   tooMany: boolean;
 }
-
-const sameHolding = (a: Holding, b: Holding) =>
-  a.coin.id === b.coin.id && a.amount === b.amount && a.paid === b.paid && a.currency === b.currency;
 
 /**
  * A holding is recognised by its id, or else by its coin and numbers, so importing the

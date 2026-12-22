@@ -73,7 +73,7 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
             intraday={range === '1' || range === '7'}
             period={`over ${current.long}`}
           />
-        ) : history.error ? (
+        ) : history.error && !history.loading ? (
           <div className="chart-placeholder">
             <p>{history.error.message}</p>
             <button className="btn" onClick={history.reload}>Try again</button>

@@ -31,7 +31,7 @@ UTF-8 JSON, meant to be readable and editable by hand.
 | `version` | yes | The number `1`. It goes up when an older reader would misunderstand the file. |
 | `exportedAt` | no | When the file was made (ISO 8601). Only shown before importing. |
 | `holdings` | yes | 1 to 100 purchases. |
-| `holdings[].coin.id` | yes | CoinGecko's id of the coin, up to 200 characters. Prices are looked up by it. |
+| `holdings[].coin.id` | yes | CoinGecko's id of the coin, up to 200 characters, without spaces or commas. Prices are looked up by it. |
 | `holdings[].coin.name`, `symbol` | no | Shown to people. Without a name, the id is shown. Cut at 200 and 20 characters. |
 | `holdings[].coin.image` | no | Used only if it is an `https` address on `coingecko.com`, so a file cannot make the page contact another server. |
 | `holdings[].amount` | yes | A number above 0: how much of the coin is held. |
@@ -52,4 +52,4 @@ Amounts must be JSON numbers (`0.5`, not `"0.5"` or `0,5`) from 1e-18 to 1e15. U
      yours stay. Importing one file twice therefore adds nothing the second time.
    - **Replace my portfolio** removes the current holdings and puts the file's in their place.
 3. *Undo* brings the previous holdings back exactly. It is offered until you close it, change a holding
-   (also in another tab), or leave the page.
+   (also in another tab), or close or reload the page.

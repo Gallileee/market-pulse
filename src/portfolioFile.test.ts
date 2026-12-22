@@ -100,6 +100,13 @@ describe('the file', () => {
   });
 });
 
+it.each(['__proto__', '\ud800', 'a\udc00b', 'two,ids', 'with space', '..'])('refuses the coin id %j', (id) => {
+  const h = holding('a');
+  const { skipped, holdings } = read(file([{ ...h, coin: { ...h.coin, id } }, h]));
+  expect(skipped).toEqual([{ entry: 1, reason: 'has a coin id that CoinGecko could not have' }]);
+  expect(holdings).toEqual([h]);
+});
+
 describe('planImport', () => {
   const effects = (current: Holding[], incoming: Holding[]) =>
     planImport(current, incoming, 'merge').entries.map((e) => e.effect);

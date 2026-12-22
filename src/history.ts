@@ -1,6 +1,6 @@
 // What today's holdings would have been worth on past days: loading the coins' daily
 // prices within the API's rate limit, and adding them up.
-import { ApiError, fetchHistory, wait, type Currency, type Point, type Prices } from './api';
+import { ApiError, fetchHistory, isUsableId, wait, type Currency, type Point, type Prices } from './api';
 import type { Holding } from './portfolio';
 
 export const DAY_MS = 86_400_000;
@@ -93,7 +93,7 @@ export interface LoadOptions {
 export async function loadHistories({ ids, currency, limit, signal, onLoaded }: LoadOptions): Promise<Error | undefined> {
   const today = dayOf(Date.now());
   const known = ids.flatMap((id) => {
-    const prices = recall(keyOf(id, currency), today);
+    const prices = isUsableId(id) ? recall(keyOf(id, currency), today) : [];
     return prices ? [[id, prices] as const] : [];
   });
   if (known.length) onLoaded(Object.fromEntries(known));
