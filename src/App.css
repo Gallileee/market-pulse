@@ -70,6 +70,10 @@
   background: var(--text-faint);
   animation: none;
 }
+.live-dot.failed {
+  background: var(--down);
+  animation: none;
+}
 @keyframes pulse {
   0% {
     box-shadow: 0 0 0 0 var(--up-fill);

@@ -81,6 +81,11 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
         ) : (
           <div className="chart-placeholder skeleton" aria-label="Loading chart" />
         )}
+        {history.data && history.error && history.updatedAt && (
+          <p className="field-hint">
+            The chart could not be refreshed; this one is from {fmt.date(history.updatedAt / 1000, true)}.
+          </p>
+        )}
       </div>
 
       <div className="range-bar">

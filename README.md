@@ -28,9 +28,9 @@ and no backend.
   top 50. Holdings can be edited and removed (with undo), and stay in your browser's `localStorage`.
 - **USD / EUR / CZK** switch, **light and dark theme** (follows the system, remembers your choice,
   no flash on load), and a layout that works from a phone up to a wide monitor.
-- **Live data** refreshed every minute while the tab is visible, with a "updated Xs ago"
+- **Live data** refreshed every minute while the tab is visible, with an "updated Xs ago"
   indicator, a manual refresh button, skeleton loading states, and a readable error with a retry
-  when the API's rate limit is hit.
+  when a request fails. The last good data stays on screen with the age it really has.
 
 ## Running it
 
@@ -46,7 +46,13 @@ produces a static build in `dist/`, with paths set for GitHub Pages (`base` in `
 npm test           # unit tests (Vitest)
 npm run lint
 npm run typecheck
+npm run test:e2e   # browser tests (Playwright)
 ```
+
+The browser tests build the site, serve it on port 5231 and walk through both views at desktop and
+phone size. CoinGecko is replaced by a stand-in (`e2e/fixtures.ts`), so they need no network and can
+make it fail or run out of requests on purpose. Locally they use the installed Microsoft Edge; with
+`CI=1` they use Playwright's Chromium (`npx playwright install chromium`).
 
 Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 
@@ -54,7 +60,7 @@ Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 
 | File | Role |
 |---|---|
-| `src/api.ts` | Typed CoinGecko client with a small in-memory cache, so switching coins, ranges and currencies doesn't burn the free rate limit. |
+| `src/api.ts` | Typed CoinGecko client with a small in-memory cache, so switching coins, ranges and currencies doesn't burn the free rate limit. Every answer carries the time it arrived, and the error if it stands in for a failed request. |
 | `src/hooks.ts` | `useAsync` (loading / error / auto-refresh, drops stale data when the currency changes), `useLocalStorage`, `useTheme`, `useFlash`. |
 | `src/portfolio.ts` | The portfolio's logic without React: reading typed numbers, valuing holdings, loading and saving them. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
@@ -93,8 +99,8 @@ Next: export and import as a file, and the portfolio's value over time.
 
 Market data comes from the public [CoinGecko API](https://www.coingecko.com/en/api). The free tier
 allows roughly 30 requests a minute, which the cache and the one-minute refresh stay well within.
-If the API does answer "too many requests", the client backs off and retries, and keeps showing
-the last good data instead of an empty screen.
+If the API does answer "too many requests", the client backs off and retries, and then keeps showing
+the last good data, with its age and the reason, instead of an empty screen.
 
 Every push to `main` is built and published to GitHub Pages by `.github/workflows/deploy.yml`.
 This is a demo project, not financial advice. The portfolio only adds up what you typed in.

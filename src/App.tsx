@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CURRENCIES, fetchGlobal, fetchHistory, fetchMarkets, type Currency, type Range } from './api';
-import { makeFormatters } from './format';
+import { formatAge, makeFormatters } from './format';
 import { useAsync, useLocalStorage, useNow, usePortfolio, usePrices, useTheme, useView } from './hooks';
 import { CoinDetail } from './components/CoinDetail';
 import { MarketTable } from './components/MarketTable';
@@ -84,6 +84,7 @@ export default function App() {
           <LiveStatus
             updatedAt={live.updatedAt}
             loading={live.loading}
+            failed={!!live.error}
             onRefresh={reloadAll}
           />
           <div className="segmented" role="radiogroup" aria-label="Currency">
@@ -159,13 +160,19 @@ export default function App() {
   );
 }
 
-function LiveStatus({ updatedAt, loading, onRefresh }: { updatedAt?: number; loading: boolean; onRefresh: () => void }) {
+interface LiveStatusProps {
+  updatedAt?: number;
+  loading: boolean;
+  failed: boolean;
+  onRefresh: () => void;
+}
+
+function LiveStatus({ updatedAt, loading, failed, onRefresh }: LiveStatusProps) {
   const now = useNow();
-  const seconds = updatedAt ? Math.max(0, Math.round((now - updatedAt) / 1000)) : null;
-  const label = seconds == null ? 'Connecting…' : seconds < 5 ? 'Updated just now' : `Updated ${seconds}s ago`;
+  const label = updatedAt ? `Updated ${formatAge(now - updatedAt)}` : failed ? 'No data yet' : 'Connecting…';
   return (
     <div className="live">
-      <span className={`live-dot ${loading ? 'busy' : ''}`} aria-hidden="true" />
+      <span className={`live-dot ${loading ? 'busy' : failed ? 'failed' : ''}`} aria-hidden="true" />
       <span className="live-label" aria-live="polite">{label}</span>
       <button className="icon-btn" onClick={onRefresh} disabled={loading} aria-label="Refresh data now">
         <svg viewBox="0 0 20 20" aria-hidden="true" className={loading ? 'spin' : undefined}>

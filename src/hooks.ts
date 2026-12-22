@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchPrices, type Prices } from './api';
+import { fetchPrices, type Loaded, type Prices } from './api';
 import { loadHoldings, mergePrices, saveHoldings, STORAGE_KEY, type Holding } from './portfolio';
 
 export interface AsyncState<T> {
   data?: T;
   error?: Error;
   loading: boolean;
+  /** When `data` arrived, which is earlier than the last request if that one failed. */
   updatedAt?: number;
   reload: () => void;
 }
@@ -18,7 +19,7 @@ export interface AsyncState<T> {
  * nothing is requested and the data stays as it is.
  */
 export function useAsync<T>(
-  load: (signal: AbortSignal) => Promise<T>,
+  load: (signal: AbortSignal) => Promise<Loaded<T>>,
   deps: readonly unknown[],
   refreshMs?: number,
   enabled = true,
@@ -44,7 +45,7 @@ export function useAsync<T>(
 
     loadRef
       .current(controller.signal)
-      .then((data) => setState({ data, loading: false, updatedAt: Date.now() }))
+      .then(({ data, at, error }) => setState({ data, error, loading: false, updatedAt: at }))
       .catch((error: Error) => {
         if (controller.signal.aborted) return;
         setState((s) => ({ ...s, error, loading: false }));
@@ -164,9 +165,10 @@ export function usePrices(ids: string[], refreshMs: number) {
   const [prices, setPrices] = useState<Prices>({});
   const state = useAsync(
     async (signal) => {
-      if (!unique.length) return;
-      const latest = await fetchPrices(unique, signal);
-      setPrices((known) => mergePrices(known, latest));
+      if (!unique.length) return { data: undefined, at: Date.now() };
+      const { data, ...rest } = await fetchPrices(unique, signal);
+      setPrices((known) => mergePrices(known, data));
+      return { data: undefined, ...rest };
     },
     unique,
     refreshMs,
