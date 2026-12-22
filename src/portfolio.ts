@@ -166,13 +166,18 @@ export function mergePrices(old: Prices, latest: Prices): Prices {
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-function readHolding(raw: unknown): Holding | null {
+/** Returns the holding, or the reason why it is not one. */
+export function readHolding(raw: unknown): Holding | string {
   const h = raw as Partial<Holding> | null;
-  const coin = h?.coin as Partial<CoinRef> | undefined;
-  if (!h || !coin || typeof coin.id !== 'string' || !coin.id) return null;
-  if (typeof h.amount !== 'number' || !(h.amount > 0) || !inRange(h.amount)) return null;
-  if (typeof h.paid !== 'number' || !(h.paid >= 0) || !inRange(h.paid)) return null;
-  if (!CURRENCIES.includes(h.currency as Currency)) return null;
+  if (typeof h !== 'object' || !h) return 'is not a holding';
+  const coin = h.coin as Partial<CoinRef> | null | undefined;
+  if (typeof coin?.id !== 'string' || !coin.id) return 'has no coin id';
+  if (typeof h.amount !== 'number') return 'has an amount that is not a number';
+  if (!(h.amount > 0)) return 'has an amount that is not above zero';
+  if (typeof h.paid !== 'number') return 'has a paid sum that is not a number';
+  if (!(h.paid >= 0)) return 'has a paid sum below zero';
+  if (!inRange(h.amount) || !inRange(h.paid)) return 'has a number too large or too small to work with';
+  if (!CURRENCIES.includes(h.currency as Currency)) return `is not paid in ${CURRENCIES.join(', ').toUpperCase()}`;
   const text = (v: unknown, fallback: string) => (typeof v === 'string' && v ? v : fallback);
   return {
     id: text(h.id, newId()),
@@ -213,7 +218,7 @@ export function loadHoldings(store: Store): { holdings: Holding[]; problem: bool
   const ids = new Set<string>();
   const holdings = (list ?? []).flatMap((item) => {
     const h = readHolding(item);
-    if (!h) return [];
+    if (typeof h === 'string') return [];
     if (ids.has(h.id)) h.id = newId();
     ids.add(h.id);
     return [h];

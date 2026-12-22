@@ -14,10 +14,10 @@ the error next to it.
 
 ## 2. Export and import as a file
 
-- [ ] Versioned JSON, documented in `docs/portfolio-file.md`.
-- [ ] Nothing changes before a preview says what merge or replace would do, entry by entry.
-- [ ] A wrong, huge, newer or hand-edited file gets a reason, not a crash; readable entries can still be imported.
-- [ ] Undo brings back the exact previous list, and is not offered once something else has changed.
+- [x] Versioned JSON, documented in `docs/portfolio-file.md`.
+- [x] Nothing changes before a preview says what merge or replace would do, entry by entry.
+- [x] A wrong, huge, newer or hand-edited file gets a reason, not a crash; readable entries can still be imported.
+- [x] Undo brings back the exact previous list, and is not offered once something else has changed.
 
 ## 3. Value over time
 

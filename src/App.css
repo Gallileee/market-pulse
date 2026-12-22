@@ -935,6 +935,122 @@ tbody tr.selected {
   margin-top: 6px;
 }
 
+/* ---------- portfolio file ---------- */
+.table-toolbar h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+.file-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: var(--text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+}
+.dialog::backdrop {
+  background: rgba(11, 14, 19, 0.55);
+}
+.dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.dialog h2,
+.dialog p {
+  margin: 0;
+}
+.dialog h2 {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.dialog .dialog-file {
+  margin-top: -10px;
+  overflow-wrap: anywhere;
+}
+.dialog-problems {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--down-soft);
+}
+.dialog-problems ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.choices {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.choices label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choices input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent-solid);
+}
+.choices label span span,
+.choices strong {
+  display: block;
+}
+.dialog-list {
+  max-height: 208px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.dialog-list ul {
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+.dialog-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 8px 0;
+}
+.dialog-list li + li {
+  border-top: 1px solid var(--grid);
+}
+.dialog-coin {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dialog-list .num {
+  overflow-wrap: anywhere;
+}
+.dialog-effect {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1399px) {
   .hide-lg {

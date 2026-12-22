@@ -26,6 +26,9 @@ and no backend.
 - **Portfolio** (`#portfolio`): enter how much of a coin you hold and what you paid in total, and
   see its current value, profit or loss and share. Any coin CoinGecko lists works, not just the
   top 50. Holdings can be edited and removed (with undo), and stay in your browser's `localStorage`.
+- **Export and import**: the portfolio as a readable JSON file ([format](docs/portfolio-file.md)), for a
+  backup or another browser. Before an import changes anything, a dialog shows what adding or
+  replacing would do to each entry and names the ones it can't read. It can be undone.
 - **USD / EUR / CZK** switch, **light and dark theme** (follows the system, remembers your choice,
   no flash on load), and a layout that works from a phone up to a wide monitor.
 - **Live data** refreshed every minute while the tab is visible, with an "updated Xs ago"
@@ -63,11 +66,12 @@ Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 | `src/api.ts` | Typed CoinGecko client with a small in-memory cache, so switching coins, ranges and currencies doesn't burn the free rate limit. Every answer carries the time it arrived, and the error if it stands in for a failed request. |
 | `src/hooks.ts` | `useAsync` (loading / error / auto-refresh, drops stale data when the currency changes), `useLocalStorage`, `useTheme`, `useFlash`. |
 | `src/portfolio.ts` | The portfolio's logic without React: reading typed numbers, valuing holdings, loading and saving them. |
+| `src/portfolioFile.ts` | The export format: writing it, checking a file that may be anything, and planning a merge or replacement. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
 | `src/components/PriceChart.tsx` | The main chart, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. |
 | `src/components/Sparkline.tsx` | A dependency-free SVG sparkline for the table. |
 | `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx` | The three main parts of the markets view. |
-| `src/components/Portfolio.tsx`, `HoldingForm.tsx`, `CoinPicker.tsx` | The portfolio view, its form, and the coin search (a keyboard-operable combobox). |
+| `src/components/Portfolio.tsx`, `HoldingForm.tsx`, `CoinPicker.tsx`, `ImportDialog.tsx` | The portfolio view, its form, the coin search (a keyboard-operable combobox), and the preview of an import. |
 
 Some details worth pointing out:
 
@@ -90,10 +94,11 @@ Some details worth pointing out:
 - **Damaged saved data** doesn't break the page: readable holdings are kept and the original text is
   copied to `mp:portfolio:unreadable`.
 
-Limits: up to 100 holdings, in one browser, with no export or sync, so clearing the site's data
-deletes them. Every purchase is its own row; sales, fees and tax are not tracked.
+Limits: up to 100 holdings, in one browser, with no sync, so clearing the site's data deletes them
+unless you exported them. An import can be undone until you close the notice, change a holding or
+leave the page. Every purchase is its own row; sales, fees and tax are not tracked.
 
-Next: export and import as a file, and the portfolio's value over time.
+Next: the portfolio's value over time.
 
 ## Data
 
