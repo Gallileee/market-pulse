@@ -4,7 +4,7 @@ export interface Formatters {
   price(v: number | null | undefined): string;
   /** Shorter price for chart axes: no cents once the price is in the thousands. */
   axis(v: number): string;
-  /** A sum of money: always two decimals, except where that would hide it or overflow. */
+  /** A sum of money: two decimals, "<$0.01" rather than a false zero, compact from a billion up. */
   money(v: number | null | undefined): string;
   /** Like `money`, with a plus sign on gains. */
   signed(v: number | null | undefined): string;
@@ -36,7 +36,8 @@ export function makeFormatters(currency: Currency): Formatters {
     if (v == null) return DASH;
     const size = Math.abs(v);
     if (size >= 1e9) return compact.format(v);
-    return size >= 0.01 || size === 0 ? regular.format(v) : tiny.format(v);
+    if (size > 0 && size < 0.01) return `${v < 0 ? '-' : ''}<${regular.format(0.01)}`;
+    return regular.format(v);
   };
 
   return {

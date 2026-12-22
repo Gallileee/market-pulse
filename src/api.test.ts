@@ -59,9 +59,31 @@ describe('searchCoins', () => {
 });
 
 describe('failures', () => {
-  it('explains a lost connection', async () => {
+  it('explains a lost connection at once', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(api.fetchPrices(['bitcoin'])).rejects.toThrow(/could not reach/i);
+    await expect(api.fetchPrices(['bitcoin'])).rejects.toThrow(/offline/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // CoinGecko's 429 often lacks CORS headers, and then the browser hides it behind a TypeError.
+  it('retries a failed request while online, since it may be a hidden rate limit', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { onLine: true });
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(json({ a: { usd: 1 } }));
+    const result = api.fetchPrices(['a']);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect((await result).a.usd).toBe(1);
+  });
+
+  it('names both likely causes when a request keeps failing', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { onLine: true });
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    const result = expect(api.fetchPrices(['a'])).rejects.toThrow(/rate limited.*connection/);
+    await vi.advanceTimersByTimeAsync(24_000);
+    await result;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('passes an abort through untouched', async () => {

@@ -21,9 +21,9 @@ loss and each holding's share, without an account or a backend.
 
 ## Acceptance criteria
 
-- [ ] Add, edit, remove (with undo) a holding; it survives a reload and follows other open tabs.
-- [ ] Value, profit and share are right for mixed purchase currencies, zero cost, tiny and huge amounts.
-- [ ] Missing and stale prices, a failed request, corrupted storage and full storage are all shown.
-- [ ] Works at 375 and 1440 px, in both themes, from the keyboard.
-- [ ] `npm test` covers the logic; pull requests run lint, typecheck, tests and build.
-- [ ] `deploy.yml` is unchanged.
+- [x] Add, edit, remove (with undo) a holding; it survives a reload and follows other open tabs.
+- [x] Value, profit and share are right for mixed purchase currencies, zero cost, tiny and huge amounts.
+- [x] Missing and stale prices, a failed request, corrupted storage and full storage are all shown.
+- [x] Works at 375 and 1440 px, in both themes, from the keyboard.
+- [x] `npm test` covers the logic; pull requests run lint, typecheck, tests and build.
+- [x] `deploy.yml` is unchanged.

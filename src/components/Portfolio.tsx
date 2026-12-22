@@ -191,6 +191,7 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
             </div>
           )}
           <div className="table-notes muted">
+            {unpriced > 0 && <p>A holding without a price is left out of the value, the shares and the profit, not of what you paid.</p>}
             {otherCurrency && (
               <p>
                 Value and share are in {currency.toUpperCase()}. Profit or loss is in the currency you paid in, because

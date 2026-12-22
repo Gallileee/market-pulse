@@ -14,12 +14,14 @@ export interface AsyncState<T> {
  * Runs an async loader, re-running it when `deps` change and, optionally,
  * every `refreshMs`. Data from a previous set of deps is dropped immediately
  * (no showing USD numbers under an EUR label), while a plain refresh keeps the
- * current data on screen until the new response arrives.
+ * current data on screen until the new response arrives. While `enabled` is false
+ * nothing is requested and the data stays as it is.
  */
 export function useAsync<T>(
   load: (signal: AbortSignal) => Promise<T>,
   deps: readonly unknown[],
   refreshMs?: number,
+  enabled = true,
 ): AsyncState<T> {
   const [state, setState] = useState<Omit<AsyncState<T>, 'reload'>>({ loading: true });
   const [tick, setTick] = useState(0);
@@ -34,6 +36,7 @@ export function useAsync<T>(
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const depsChanged = lastKey.current !== key;
     lastKey.current = key;
@@ -47,7 +50,7 @@ export function useAsync<T>(
         setState((s) => ({ ...s, error, loading: false }));
       });
     return () => controller.abort();
-  }, [key, tick]);
+  }, [key, tick, enabled]);
 
   useEffect(() => {
     if (!refreshMs) return;

@@ -1005,7 +1005,6 @@ tbody tr.selected {
   }
 }
 
-/* On a phone every holding becomes a block of labelled figures. */
 @media (max-width: 760px) {
   .topbar {
     flex-wrap: wrap;
@@ -1029,6 +1028,9 @@ tbody tr.selected {
     height: 44px;
     font-size: 16px; /* smaller makes iOS zoom in */
   }
+}
+/* Where the table would not fit, every holding becomes a block of labelled figures. */
+@media (max-width: 900px) {
   .holdings,
   .holdings tbody {
     display: block;
@@ -1081,13 +1083,19 @@ tbody tr.selected {
     margin-left: 0;
   }
 }
-@media (max-width: 1099px) {
+@media (max-width: 1279px) {
+  .tiles-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .layout.portfolio {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'table' 'detail';
   }
   .layout.portfolio.is-empty {
     grid-template-areas: 'detail' 'table';
+  }
+  .layout.portfolio .layout-detail {
+    position: static;
   }
 }
 @media (max-width: 520px) {

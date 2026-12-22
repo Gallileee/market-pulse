@@ -21,9 +21,16 @@ export default function App() {
   const [selectedId, setSelectedId] = useState('bitcoin');
   const [range, setRange] = useState<Range>('7');
 
+  // The rate limit is tight, so each view asks only for what it shows.
+  const onMarkets = view === 'markets';
   const markets = useAsync((s) => fetchMarkets(currency, s), [currency], REFRESH_MS);
-  const global = useAsync((s) => fetchGlobal(s), [], REFRESH_MS * 2);
-  const history = useAsync((s) => fetchHistory(selectedId, currency, range, s), [selectedId, currency, range]);
+  const global = useAsync((s) => fetchGlobal(s), [], REFRESH_MS * 2, onMarkets);
+  const history = useAsync(
+    (s) => fetchHistory(selectedId, currency, range, s),
+    [selectedId, currency, range],
+    undefined,
+    onMarkets,
+  );
 
   const portfolio = usePortfolio();
   const heldIds = view === 'portfolio' ? portfolio.holdings.map((h) => h.coin.id) : [];

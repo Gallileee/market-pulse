@@ -82,12 +82,13 @@ function wait(ms: number, signal?: AbortSignal) {
   });
 }
 
+/** Undefined means no readable answer: offline, blocked, or a rate limit in disguise (see `get`). */
 async function request(url: string, signal?: AbortSignal) {
   try {
     return await fetch(url, { signal });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError('Could not reach the data provider. Check your connection and retry.', 0);
+    return undefined;
   }
 }
 
@@ -96,13 +97,22 @@ async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promis
   if (hit && Date.now() - hit.at < ttlMs) return hit.data as T;
 
   // The free tier answers 429 when it's busy; back off and try again a couple
-  // of times before bothering the user with an error.
+  // of times before bothering the user with an error. That answer often lacks CORS
+  // headers, so the browser reports it as a failed request instead of a status.
   let res = await request(BASE + path, signal);
-  for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
+  for (let attempt = 1; (res ? res.status === 429 : navigator.onLine) && attempt <= 3; attempt++) {
     await wait(attempt * 4000, signal);
     res = await request(BASE + path, signal);
   }
 
+  if (!res) {
+    throw new ApiError(
+      navigator.onLine
+        ? 'No answer from the data provider. The free API may be rate limited, or your connection may be down. Give it a moment and retry.'
+        : 'You are offline. Prices will update when you are connected again.',
+      0,
+    );
+  }
   if (!res.ok) {
     // Older data beats an empty screen: fall back to the last good response.
     if (hit) return hit.data as T;

@@ -111,10 +111,8 @@ export function CoinPicker({ id, coins, value, onChange, inputRef, errorId }: Pr
           setOpen(true);
           if (value) onChange(null);
         }}
-        onFocus={(e) => {
-          setOpen(true);
-          if (value) e.target.select();
-        }}
+        onFocus={(e) => value && e.target.select()}
+        onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
       />
