@@ -102,8 +102,15 @@ test('keeps the whole line in sight when the window gets narrower', async ({ pag
     await page.mouse.move(box.x + 150, box.y + 100);
     await page.mouse.move(box.x + 2, box.y + 100);
     await expect(section(page)).toContainText(/2[3-5] Sept 2026/, { timeout: 200 });
-    await page.mouse.move(box.x + box.width - 75, box.y + 100);
-    await expect(section(page)).toContainText(/Dec 2026|Now/, { timeout: 200 });
+    // How wide the price axis is depends on the font: from the right edge, go left until the line is met.
+    const legend = section(page).locator('.chart-legend');
+    await page.mouse.move(box.x + box.width - 5, box.y + 100);
+    await expect(legend).toContainText('over 3 months', { timeout: 200 });
+    for (let x = box.width - 15; x > 0 && (await legend.innerText()).includes('over 3 months'); x -= 10) {
+      await page.mouse.move(box.x + x, box.y + 100);
+      await page.waitForTimeout(30);
+    }
+    await expect(legend).toContainText(/Dec 2026|Now/, { timeout: 200 });
   }).toPass({ timeout: 10_000 });
 });
 
