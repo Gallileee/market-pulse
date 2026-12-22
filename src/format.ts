@@ -25,7 +25,8 @@ export function makeFormatters(currency: Currency): Formatters {
   const regular = new Intl.NumberFormat('en-US', { ...base, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Sub-unit coins need significant digits, not two decimals (0.00 is useless).
   const tiny = new Intl.NumberFormat('en-US', { ...base, minimumSignificantDigits: 2, maximumSignificantDigits: 4 });
-  const compact = new Intl.NumberFormat('en-US', { ...base, notation: 'compact', maximumFractionDigits: 2 });
+  // The minimum is spelled out because engines disagree on it ($2.5B or $2.50B).
+  const compact = new Intl.NumberFormat('en-US', { ...base, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const number = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
   const whole = new Intl.NumberFormat('en-US', { ...base, maximumFractionDigits: 0 });
 
