@@ -2,7 +2,8 @@
 // Responses are cached in memory so switching back and forth between coins,
 // ranges and currencies doesn't burn through the free rate limit.
 
-export type Currency = 'usd' | 'eur' | 'czk';
+export const CURRENCIES = ['usd', 'eur', 'czk'] as const;
+export type Currency = (typeof CURRENCIES)[number];
 export type Range = '1' | '7' | '30' | '90' | '365';
 
 export interface Coin {
@@ -25,6 +26,22 @@ export interface Coin {
   ath_change_percentage: number;
   sparkline_in_7d: { price: number[] };
 }
+
+/** The little that is needed to show and price a coin, whether or not it is in the top 50. */
+export interface CoinRef {
+  id: string;
+  name: string;
+  symbol: string;
+  image: string;
+}
+
+export interface CoinMatch extends CoinRef {
+  rank: number | null;
+}
+
+/** A coin's price in every currency; `at` is when the source last updated it (ms). */
+export type Quote = Record<Currency, number | null> & { at: number | null };
+export type Prices = Record<string, Quote>;
 
 export interface GlobalData {
   total_market_cap: Record<string, number>;
@@ -65,16 +82,25 @@ function wait(ms: number, signal?: AbortSignal) {
   });
 }
 
+async function request(url: string, signal?: AbortSignal) {
+  try {
+    return await fetch(url, { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError('Could not reach the data provider. Check your connection and retry.', 0);
+  }
+}
+
 async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promise<T> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < ttlMs) return hit.data as T;
 
   // The free tier answers 429 when it's busy; back off and try again a couple
   // of times before bothering the user with an error.
-  let res = await fetch(BASE + path, { signal });
+  let res = await request(BASE + path, signal);
   for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
     await wait(attempt * 4000, signal);
-    res = await fetch(BASE + path, { signal });
+    res = await request(BASE + path, signal);
   }
 
   if (!res.ok) {
@@ -130,4 +156,40 @@ export async function fetchHistory(
     signal,
   );
   return { prices: toPoints(res.prices), volumes: toPoints(res.total_volumes) };
+}
+
+/**
+ * Current prices of the given coins, in all currencies at once, so nothing has to
+ * be converted. Every id gets an entry; one the source doesn't price has nulls.
+ */
+export async function fetchPrices(ids: string[], signal?: AbortSignal): Promise<Prices> {
+  const res = await get<Record<string, Record<string, unknown>>>(
+    `/simple/price?ids=${ids.map(encodeURIComponent).join(',')}&vs_currencies=${CURRENCIES.join(',')}` +
+      '&include_last_updated_at=true&precision=full',
+    30_000,
+    signal,
+  );
+  const num = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : null);
+  return Object.fromEntries(
+    ids.map((id) => {
+      const quote = Object.hasOwn(res, id) ? res[id] : {};
+      const at = num(quote.last_updated_at);
+      return [id, { usd: num(quote.usd), eur: num(quote.eur), czk: num(quote.czk), at: at && at * 1000 }];
+    }),
+  );
+}
+
+/** Looks a coin up among everything CoinGecko lists, not just the top 50. */
+export async function searchCoins(query: string, signal?: AbortSignal): Promise<CoinMatch[]> {
+  const res = await get<{ coins?: Record<string, unknown>[] }>(
+    `/search?query=${encodeURIComponent(query)}`,
+    5 * 60_000,
+    signal,
+  );
+  return (res.coins ?? []).flatMap((c) => {
+    if (typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.symbol !== 'string') return [];
+    const image = typeof c.large === 'string' && c.large.startsWith('https://') ? c.large : '';
+    const rank = typeof c.market_cap_rank === 'number' ? c.market_cap_rank : null;
+    return [{ id: c.id, name: c.name, symbol: c.symbol, rank, image }];
+  });
 }

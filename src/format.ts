@@ -4,6 +4,10 @@ export interface Formatters {
   price(v: number | null | undefined): string;
   /** Shorter price for chart axes: no cents once the price is in the thousands. */
   axis(v: number): string;
+  /** A sum of money: always two decimals, except where that would hide it or overflow. */
+  money(v: number | null | undefined): string;
+  /** Like `money`, with a plus sign on gains. */
+  signed(v: number | null | undefined): string;
   compact(v: number | null | undefined): string;
   number(v: number | null | undefined): string;
   pct(v: number | null | undefined): string;
@@ -28,8 +32,17 @@ export function makeFormatters(currency: Currency): Formatters {
   const price = (v: number | null | undefined) =>
     v == null ? DASH : Math.abs(v) >= 1 ? regular.format(v) : tiny.format(v);
 
+  const money = (v: number | null | undefined) => {
+    if (v == null) return DASH;
+    const size = Math.abs(v);
+    if (size >= 1e9) return compact.format(v);
+    return size >= 0.01 || size === 0 ? regular.format(v) : tiny.format(v);
+  };
+
   return {
     price,
+    money,
+    signed: (v) => (v != null && v > 0 ? `+${money(v)}` : money(v)),
     axis: (v) => (Math.abs(v) >= 1000 ? whole.format(v) : price(v)),
     compact: (v) => (v == null ? DASH : compact.format(v)),
     number: (v) => (v == null ? DASH : number.format(v)),
@@ -46,6 +59,22 @@ export function makeFormatters(currency: Currency): Formatters {
           : { day: 'numeric', month: 'short', year: 'numeric' },
       ),
   };
+}
+
+const coins = new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 });
+const fewCoins = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 });
+const manyCoins = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+
+export function formatAmount(v: number) {
+  return (v >= 1e9 ? manyCoins : v < 1e-6 ? fewCoins : coins).format(v);
+}
+
+/** Never rounds a small share to 0% or an almost complete one to 100%. */
+export function formatShare(v: number | null) {
+  if (v == null) return DASH;
+  if (v > 0 && v < 0.1) return '<0.1%';
+  if (v < 100 && v > 99.9) return '>99.9%';
+  return `${v.toFixed(1)}%`;
 }
 
 export type Trend = 'up' | 'down' | 'flat';
