@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { CURRENCIES, type Coin, type Currency, type Prices } from '../api';
 import { formatAmount, formatShare, makeFormatters, trend, type Formatters } from '../format';
-import { useNow, type PortfolioStore } from '../hooks';
-import { BACKUP_KEY, MAX_HOLDINGS, valuePortfolio, type Holding, type Row } from '../portfolio';
+import { useNow, type PortfolioStore, type Theme } from '../hooks';
+import { BACKUP_KEY, MAX_HOLDINGS, restoreHolding, valuePortfolio, type Holding, type Row } from '../portfolio';
+import {
+  fileName,
+  MAX_FILE_BYTES,
+  readPortfolioFile,
+  writePortfolioFile,
+  type ImportPlan,
+  type Mode,
+  type PortfolioFile,
+} from '../portfolioFile';
 import { CoinIcon } from './CoinPicker';
 import { HoldingForm } from './HoldingForm';
+import { ImportDialog } from './ImportDialog';
+import { ValueChart } from './ValueChart';
 
 const formatters = Object.fromEntries(CURRENCIES.map((c) => [c, makeFormatters(c)])) as Record<Currency, Formatters>;
 
@@ -15,10 +26,11 @@ interface Props {
   failed: boolean;
   coins?: Coin[];
   currency: Currency;
+  theme: Theme;
 }
 
-export function Portfolio({ store, prices, failed, coins, currency }: Props) {
-  const { holdings, change } = store;
+export function Portfolio({ store, prices, failed, coins, currency, theme }: Props) {
+  const { holdings, change, undo, offerUndo } = store;
   const now = useNow(30_000);
   const fmt = formatters[currency];
   const { rows, total, costs } = useMemo(
@@ -27,15 +39,20 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
   );
   const [editing, setEditing] = useState<Holding | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const [removed, setRemoved] = useState<{ holding: Holding; index: number } | null>(null);
+  const [incoming, setIncoming] = useState<{ name: string; file: PortfolioFile } | null>(null);
+  const [fileError, setFileError] = useState('');
   const [message, setMessage] = useState('');
-  const undo = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLElement>(null);
 
-  // The button that was pressed is gone with its row; move the focus to Undo.
+  // The button that was pressed is gone with its row or dialog; move the focus to Undo.
+  const seenUndo = useRef(undo);
   useEffect(() => {
-    if (removed) undo.current?.focus({ preventScroll: true });
-  }, [removed]);
+    if (undo && undo !== seenUndo.current) undoButton.current?.focus({ preventScroll: true });
+    seenUndo.current = undo;
+  }, [undo]);
 
   const isPending = (r: Row) => !failed && !Object.hasOwn(prices, r.holding.coin.id);
   const pending = rows.some(isPending);
@@ -52,25 +69,73 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
         ? all.map((h) => (h.id === holding.id ? holding : h))
         : [...all, holding],
     );
-    setRemoved(null);
+    offerUndo(null);
     setMessage(`Saved ${holding.coin.name}.`);
     edit(null);
     list.current?.focus({ preventScroll: true });
   };
   const remove = (holding: Holding) => {
-    setRemoved({ holding, index: holdings.findIndex((h) => h.id === holding.id) });
+    const index = holdings.findIndex((h) => h.id === holding.id);
+    offerUndo({ text: `Removed ${holding.coin.name}`, revert: (all) => restoreHolding(all, holding, index) });
     change((all) => all.filter((h) => h.id !== holding.id));
     setMessage('');
     if (editing?.id === holding.id) edit(null);
   };
   const closeUndo = () => {
-    setRemoved(null);
+    offerUndo(null);
     list.current?.focus({ preventScroll: true });
   };
   const restore = () => {
-    if (removed) change((all) => all.toSpliced(removed.index, 0, removed.holding));
+    if (undo) change(undo.revert);
+    if (editing && undo?.onlyFor) edit(null);
     setMessage('Restored.');
     closeUndo();
+  };
+
+  const exportFile = () => {
+    const now = new Date();
+    const url = URL.createObjectURL(new Blob([writePortfolioFile(holdings, now)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName(now);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setFileError('');
+  };
+  const pickFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    setFileError('');
+    let file: PortfolioFile | { error: string };
+    if (picked.size > MAX_FILE_BYTES) {
+      file = { error: 'It is larger than 1 MB, far more than a portfolio takes.' };
+    } else {
+      const text = await picked.text().catch(() => null);
+      file = text == null ? { error: 'The browser could not open it.' } : readPortfolioFile(text);
+    }
+    // Emptied, so that picking the same file again after correcting it is noticed.
+    e.target.value = '';
+    if ('error' in file) setFileError(`Nothing was imported from ${picked.name}. ${file.error}`);
+    else setIncoming({ name: picked.name, file });
+  };
+  const closeImport = () => {
+    setIncoming(null);
+    importButton.current?.focus({ preventScroll: true });
+  };
+  const applyImport = (plan: ImportPlan, mode: Mode) => {
+    const before = holdings;
+    change(() => plan.result);
+    setIncoming(null);
+    if (editing && !plan.result.includes(editing)) edit(null);
+    setMessage('');
+    offerUndo({
+      text:
+        mode === 'replace' && before.length
+          ? `Replaced your portfolio with ${plan.added} from the file`
+          : `Added ${plan.added} from the file`,
+      revert: () => before,
+      onlyFor: plan.result,
+    });
   };
 
   return (
@@ -90,10 +155,10 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
       )}
       <div role="status">
         <span className="sr-only">{message}</span>
-        {removed && (
+        {undo && (
           <div className="notice undo">
-            <span>Removed {removed.holding.coin.name}</span>
-            <button ref={undo} className="btn" onClick={restore}>
+            <span>{undo.text}</span>
+            <button ref={undoButton} className="btn" onClick={restore}>
               Undo
             </button>
             <button className="btn" onClick={closeUndo}>
@@ -140,6 +205,19 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
         </section>
       )}
 
+      {rows.length > 0 && (
+        <ValueChart
+          holdings={holdings}
+          coinIds={[...new Set(rows.map((r) => r.holding.coin.id))]}
+          prices={prices}
+          ready={!pending}
+          currency={currency}
+          fmt={fmt}
+          theme={theme}
+          now={now}
+        />
+      )}
+
       <div className={`layout portfolio ${rows.length ? '' : 'is-empty'}`}>
         <div className="layout-detail">
           <HoldingForm
@@ -153,6 +231,30 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
           />
         </div>
         <section ref={list} tabIndex={-1} className="layout-table card table-card" aria-label="Holdings">
+          <div className="table-toolbar">
+            <h2>Holdings</h2>
+            <div className="toolbar-actions">
+              <button className="btn" onClick={exportFile} disabled={!rows.length}>
+                Export
+              </button>
+              <button ref={importButton} className="btn" onClick={() => fileInput.current?.click()}>
+                Import
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={pickFile}
+                aria-label="Portfolio file"
+              />
+            </div>
+          </div>
+          {fileError && (
+            <p className="field-error file-error" role="alert">
+              {fileError}
+            </p>
+          )}
           {rows.length === 0 ? (
             <div className="empty">
               <p className="empty-title">Nothing here yet</p>
@@ -200,11 +302,21 @@ export function Portfolio({ store, prices, failed, coins, currency }: Props) {
             )}
             <p>
               Your holdings stay in this browser; only the names of the coins are sent to CoinGecko to get their prices.
-              This is a record of what you typed in, not investment or tax advice.
+              Export saves them as a file, for a backup or another browser. This is a record of what you typed in, not investment or tax advice.
             </p>
           </div>
         </section>
       </div>
+      {incoming && (
+        <ImportDialog
+          name={incoming.name}
+          file={incoming.file}
+          current={holdings}
+          formatters={formatters}
+          onImport={applyImport}
+          onClose={closeImport}
+        />
+      )}
     </>
   );
 }

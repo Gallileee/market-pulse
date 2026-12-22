@@ -69,10 +69,17 @@ export class ApiError extends Error {
   }
 }
 
+/** An answer and when it really arrived; `error` is set when it is an older one standing in for a failed request. */
+export interface Loaded<T> {
+  data: T;
+  at: number;
+  error?: ApiError;
+}
+
 const BASE = 'https://api.coingecko.com/api/v3';
 const cache = new Map<string, { at: number; data: unknown }>();
 
-function wait(ms: number, signal?: AbortSignal) {
+export function wait(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const id = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => {
@@ -92,9 +99,16 @@ async function request(url: string, signal?: AbortSignal) {
   }
 }
 
-async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promise<T> {
-  const hit = cache.get(path);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.data as T;
+async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promise<Loaded<T>> {
+  const hit = cache.get(path) as Loaded<T> | undefined;
+  if (hit && Date.now() - hit.at < ttlMs) return hit;
+
+  // Older data beats an empty screen, as long as it comes with its age and the reason.
+  const fail = (message: string, status: number) => {
+    const error = new ApiError(message, status);
+    if (hit) return { ...hit, error };
+    throw error;
+  };
 
   // The free tier answers 429 when it's busy; back off and try again a couple
   // of times before bothering the user with an error. That answer often lacks CORS
@@ -106,7 +120,7 @@ async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promis
   }
 
   if (!res) {
-    throw new ApiError(
+    return fail(
       navigator.onLine
         ? 'No answer from the data provider. The free API may be rate limited, or your connection may be down. Give it a moment and retry.'
         : 'You are offline. Prices will update when you are connected again.',
@@ -114,19 +128,26 @@ async function get<T>(path: string, ttlMs: number, signal?: AbortSignal): Promis
     );
   }
   if (!res.ok) {
-    // Older data beats an empty screen: fall back to the last good response.
-    if (hit) return hit.data as T;
-    throw new ApiError(
+    return fail(
       res.status === 429
-        ? 'The free API is rate limited (about 30 requests a minute). Give it a moment and retry.'
+        ? 'The free API is rate limited to a few requests a minute. Give it a minute and retry.'
         : `The data provider answered with an error (${res.status}).`,
       res.status,
     );
   }
-  const data = (await res.json()) as T;
-  cache.set(path, { at: Date.now(), data });
-  return data;
+  let data: T;
+  try {
+    data = (await res.json()) as T;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return fail('The data provider sent an answer that could not be read.', res.status);
+  }
+  const loaded = { at: Date.now(), data };
+  cache.set(path, loaded);
+  return loaded;
 }
+
+const map = <T, U>(loaded: Loaded<T>, change: (data: T) => U): Loaded<U> => ({ ...loaded, data: change(loaded.data) });
 
 export function fetchMarkets(currency: Currency, signal?: AbortSignal) {
   return get<Coin[]>(
@@ -139,7 +160,7 @@ export function fetchMarkets(currency: Currency, signal?: AbortSignal) {
 
 export async function fetchGlobal(signal?: AbortSignal) {
   const res = await get<{ data: GlobalData }>('/global', 60_000, signal);
-  return res.data;
+  return map(res, (r) => r.data);
 }
 
 // The chart library needs strictly increasing timestamps; the API occasionally
@@ -159,33 +180,44 @@ export async function fetchHistory(
   currency: Currency,
   days: Range,
   signal?: AbortSignal,
-): Promise<History> {
+): Promise<Loaded<History>> {
   const res = await get<{ prices: [number, number][]; total_volumes: [number, number][] }>(
     `/coins/${encodeURIComponent(id)}/market_chart?vs_currency=${currency}&days=${days}`,
     5 * 60_000,
     signal,
   );
-  return { prices: toPoints(res.prices), volumes: toPoints(res.total_volumes) };
+  return map(res, (r) => ({ prices: toPoints(r.prices), volumes: toPoints(r.total_volumes) }));
+}
+
+/** False for an id that would spoil a request: broken text, a list separator, or a path like "..". */
+export function isUsableId(id: string) {
+  // Not by trying encodeURIComponent: the minifier drops a call whose result is unused.
+  return id !== '__proto__' && !/\p{Surrogate}|[\s,]|^\.*$/u.test(id);
 }
 
 /**
  * Current prices of the given coins, in all currencies at once, so nothing has to
  * be converted. Every id gets an entry; one the source doesn't price has nulls.
  */
-export async function fetchPrices(ids: string[], signal?: AbortSignal): Promise<Prices> {
-  const res = await get<Record<string, Record<string, unknown>>>(
-    `/simple/price?ids=${ids.map(encodeURIComponent).join(',')}&vs_currencies=${CURRENCIES.join(',')}` +
-      '&include_last_updated_at=true&precision=full',
-    30_000,
-    signal,
-  );
+export async function fetchPrices(ids: string[], signal?: AbortSignal): Promise<Loaded<Prices>> {
+  const asked = ids.filter(isUsableId);
+  const res: Loaded<Record<string, Record<string, unknown>>> = asked.length
+    ? await get(
+        `/simple/price?ids=${asked.map(encodeURIComponent).join(',')}&vs_currencies=${CURRENCIES.join(',')}` +
+          '&include_last_updated_at=true&precision=full',
+        30_000,
+        signal,
+      )
+    : { data: {}, at: Date.now() };
   const num = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : null);
-  return Object.fromEntries(
-    ids.map((id) => {
-      const quote = Object.hasOwn(res, id) ? res[id] : {};
-      const at = num(quote.last_updated_at);
-      return [id, { usd: num(quote.usd), eur: num(quote.eur), czk: num(quote.czk), at: at && at * 1000 }];
-    }),
+  return map(res, (quotes) =>
+    Object.fromEntries(
+      ids.map((id) => {
+        const quote = Object.hasOwn(quotes, id) ? quotes[id] : {};
+        const at = num(quote.last_updated_at);
+        return [id, { usd: num(quote.usd), eur: num(quote.eur), czk: num(quote.czk), at: at && at * 1000 }];
+      }),
+    ),
   );
 }
 
@@ -196,7 +228,7 @@ export async function searchCoins(query: string, signal?: AbortSignal): Promise<
     5 * 60_000,
     signal,
   );
-  return (res.coins ?? []).flatMap((c) => {
+  return (res.data.coins ?? []).flatMap((c) => {
     if (typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.symbol !== 'string') return [];
     const image = typeof c.large === 'string' && c.large.startsWith('https://') ? c.large : '';
     const rank = typeof c.market_cap_rank === 'number' ? c.market_cap_rank : null;

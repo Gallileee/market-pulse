@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatShare, makeFormatters, trend } from './format';
+import { axisStep, formatAge, formatAmount, formatShare, makeFormatters, trend } from './format';
 
 const usd = makeFormatters('usd');
 
@@ -55,4 +55,25 @@ describe('amounts and shares', () => {
 
 it('calls a change that rounds to zero flat', () => {
   expect([trend(0.004), trend(-0.004), trend(1), trend(-1), trend(null)]).toEqual(['flat', 'flat', 'up', 'down', 'flat']);
+});
+
+it.each([
+  [0, 0.01],
+  [70_000, 0.01],
+  [0.4, 0.0001],
+  [0.0004, 1e-7],
+  [1e-30, 1e-15],
+])('steps a scale up to %d by %d', (highest, step) => {
+  expect(axisStep(highest)).toBeCloseTo(step, 18);
+});
+
+it.each([
+  [-3000, 'just now'],
+  [4000, 'just now'],
+  [12_000, '12s ago'],
+  [59_900, '1 min ago'],
+  [185_000, '3 min ago'],
+  [7_300_000, '2 h ago'],
+])('says %d ms was %s', (ms, text) => {
+  expect(formatAge(ms)).toBe(text);
 });

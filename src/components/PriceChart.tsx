@@ -9,7 +9,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { History } from '../api';
-import type { Formatters } from '../format';
+import { axisStep, type Formatters } from '../format';
 import type { Theme } from '../hooks';
 
 interface Props {
@@ -17,7 +17,13 @@ interface Props {
   theme: Theme;
   fmt: Formatters;
   intraday: boolean;
-  rangeLabel: string;
+  /** What the change is measured over, like "over 7 days". */
+  period: string;
+  label?: string;
+  /** Said instead of the change, when that would mislead. */
+  note?: string;
+  markers?: { time: number; text: string }[];
+  formatTime?: (unixSeconds: number) => string;
 }
 
 interface Hover {
@@ -27,7 +33,17 @@ interface Hover {
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props) {
+export function PriceChart({
+  history,
+  theme,
+  fmt,
+  intraday,
+  period,
+  label = 'Price chart',
+  note,
+  markers,
+  formatTime = (t) => fmt.date(t, intraday),
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const area = useRef<ISeriesApi<'Area'> | null>(null);
@@ -36,7 +52,8 @@ export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props)
 
   const first = history.prices[0]?.value;
   const last = history.prices[history.prices.length - 1]?.value;
-  const up = last >= first;
+  const tone = note ? 'accent' : last >= first ? 'up' : 'down';
+  const hasVolume = history.volumes.length > 0;
 
   // Create the chart once; the effects below only update it.
   useEffect(() => {
@@ -53,7 +70,6 @@ export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props)
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
     });
     area.current = c.addAreaSeries({ lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
-    area.current.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 } });
     volume.current = c.addHistogramSeries({
       priceScaleId: '',
       priceFormat: { type: 'volume' },
@@ -67,6 +83,9 @@ export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props)
       if (!param.time || point?.value == null) setHover(null);
       else setHover({ time: param.time as number, price: point.value });
     });
+
+    // The bars keep their width when the page gets narrower, which would push the newest out of sight.
+    c.timeScale().subscribeSizeChange(() => c.timeScale().fitContent());
 
     chart.current = c;
     return () => {
@@ -89,24 +108,34 @@ export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props)
         vertLine: { color: cssVar('--text-faint') },
         horzLine: { color: cssVar('--text-faint'), labelBackgroundColor: cssVar('--text') },
       },
-      localization: { priceFormatter: (v: number) => fmt.axis(v) },
+      localization: { locale: 'en-GB', priceFormatter: (v: number) => fmt.axis(v) },
       timeScale: { timeVisible: intraday, secondsVisible: false },
     });
-    const tone = up ? 'up' : 'down';
     area.current?.applyOptions({
       lineColor: cssVar(`--${tone}`),
-      topColor: cssVar(`--${tone}-fill`),
+      topColor: cssVar(tone === 'accent' ? '--accent-soft' : `--${tone}-fill`),
       bottomColor: 'rgba(0,0,0,0)',
       crosshairMarkerBackgroundColor: cssVar(`--${tone}`),
     });
     volume.current?.applyOptions({ color: cssVar('--volume') });
-  }, [theme, up, fmt, intraday]);
+  }, [theme, tone, fmt, intraday]);
 
   useEffect(() => {
+    const minMove = axisStep(Math.max(...history.prices.map((p) => p.value)));
+    area.current?.applyOptions({ priceFormat: { type: 'price', minMove, precision: Math.round(-Math.log10(minMove)) } });
     area.current?.setData(history.prices.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
     volume.current?.setData(history.volumes.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+    area.current?.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: hasVolume ? 0.24 : 0.04 } });
     chart.current?.timeScale().fitContent();
-  }, [history]);
+  }, [history, hasVolume]);
+
+  useEffect(() => {
+    area.current?.setMarkers(
+      (markers ?? [])
+        .toSorted((a, b) => a.time - b.time)
+        .map((m) => ({ time: m.time as UTCTimestamp, text: m.text, position: 'aboveBar', shape: 'circle', color: cssVar('--text-muted') })),
+    );
+  }, [markers, history, theme]);
 
   const change = first ? ((last - first) / first) * 100 : null;
 
@@ -116,16 +145,18 @@ export function PriceChart({ history, theme, fmt, intraday, rangeLabel }: Props)
         {hover ? (
           <>
             <strong className="num">{fmt.price(hover.price)}</strong>
-            <span className="muted">{fmt.date(hover.time, intraday)}</span>
+            <span className="muted">{formatTime(hover.time)}</span>
           </>
+        ) : note ? (
+          <span className="muted">{note}</span>
         ) : (
           <>
-            <span className={`pill ${up ? 'up' : 'down'}`}>{fmt.pct(change)}</span>
-            <span className="muted">over {rangeLabel}</span>
+            <span className={`pill ${tone}`}>{fmt.pct(change)}</span>
+            <span className="muted">{period}</span>
           </>
         )}
       </div>
-      <div ref={host} className="chart-canvas" role="img" aria-label={`Price chart, ${fmt.pct(change)} over ${rangeLabel}`} />
+      <div ref={host} className="chart-canvas" role="img" aria-label={note ? `${label}. ${note}` : `${label}, ${fmt.pct(change)} ${period}`} />
     </div>
   );
 }

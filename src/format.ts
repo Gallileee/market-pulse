@@ -63,6 +63,21 @@ export function makeFormatters(currency: Currency): Formatters {
   };
 }
 
+/** How long ago something happened, in the largest unit that is still informative. */
+export function formatAge(ms: number) {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 5) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}
+
+/** The smallest step of a chart's scale, fine enough for prices far below a cent. */
+export function axisStep(highest: number) {
+  if (!(highest > 0)) return 0.01;
+  return Math.min(0.01, Math.max(1e-15, 10 ** (Math.floor(Math.log10(highest)) - 3)));
+}
+
 const coins = new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 });
 const fewCoins = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 });
 const manyCoins = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });

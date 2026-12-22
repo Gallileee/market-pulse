@@ -1,0 +1,135 @@
+import { useMemo, useState } from 'react';
+import type { Currency, Prices } from '../api';
+import type { Formatters } from '../format';
+import { DAY_MS, PER_WINDOW, PERIODS, valueOverTime, type CoinDay } from '../history';
+import { useHistories, type Theme } from '../hooks';
+import type { Holding } from '../portfolio';
+import { PriceChart } from './PriceChart';
+
+/** Coins whose history is loaded without asking; at three a minute, a full portfolio would take half an hour. */
+const AT_ONCE = 10;
+
+const day = (unixSeconds: number) =>
+  new Date(unixSeconds * 1000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+
+function listed(names: string[]) {
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0];
+}
+const withDays = (coins: CoinDay[]) => listed(coins.map((c) => `${c.name} (${day(c.time)})`));
+
+interface Props {
+  holdings: Holding[];
+  /** The held coins, the most valuable first. */
+  coinIds: string[];
+  prices: Prices;
+  /** True once the current prices are known or have failed; they decide what to load first. */
+  ready: boolean;
+  currency: Currency;
+  fmt: Formatters;
+  theme: Theme;
+  now: number;
+}
+
+export function ValueChart({ holdings, coinIds, prices, ready: readyNow, currency, fmt, theme, now }: Props) {
+  const [days, setDays] = useState<number>(90);
+  const [limit, setLimit] = useState(AT_ONCE);
+  // Later prices may fail or be on their way again, which is no reason to take the chart away.
+  const [ready, setReady] = useState(readyNow);
+  if (readyNow && !ready) setReady(true);
+  const period = PERIODS.find((p) => p.days === days)!;
+  const today = Math.floor(now / DAY_MS);
+  const { loaded, loading, error, retry } = useHistories(coinIds, currency, limit, today, ready);
+
+  const history = useMemo(
+    () => valueOverTime(holdings, loaded, prices, currency, days, now),
+    [holdings, loaded, prices, currency, days, now],
+  );
+  const { points, since, joined, ended } = history;
+  const chart = useMemo(() => ({ prices: points, volumes: [] }), [points]);
+  const markers = useMemo(() => joined.map((c) => ({ time: c.time, text: `+ ${c.symbol.toUpperCase() || c.name}` })), [joined]);
+
+  const nameOf = (id: string) => holdings.find((h) => h.coin.id === id)!.coin.name;
+  const missing = coinIds.filter((id) => !Object.hasOwn(loaded, id));
+  const unlisted = coinIds.filter((id) => Object.hasOwn(loaded, id) && !loaded[id].length);
+  const done = coinIds.length - missing.length;
+  const wanted = done + coinIds.slice(0, limit).filter((id) => missing.includes(id)).length;
+  // A few coins load quickly, so wait for them rather than redraw the line for each.
+  const early = loading && (!done || (done < PER_WINDOW && missing.length > 1));
+  const progress = `Loading price history: ${done} of ${wanted} ${wanted === 1 ? 'coin' : 'coins'}${wanted > PER_WINDOW ? '. The free API allows only a few a minute.' : ''}`;
+  const note = loading ? progress : joined.length ? 'The set of coins changes, see below' : undefined;
+
+  return (
+    <section className="card detail value-chart" aria-labelledby="value-chart-title">
+      <header className="value-chart-head">
+        <div>
+          <h2 id="value-chart-title">Today&rsquo;s holdings at past prices</h2>
+          <p className="muted">
+            What the amounts you hold now would have been worth. It does not know when you bought or sold, so it is not
+            the history of your portfolio.
+          </p>
+        </div>
+        <div className="segmented small" role="radiogroup" aria-label="Period">
+          {PERIODS.map((p) => (
+            <button key={p.days} role="radio" aria-checked={p.days === days} aria-label={p.long} onClick={() => setDays(p.days)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="chart-wrap">
+        {early || !ready ? (
+          <div className="chart-placeholder skeleton">
+            <p role="status">{ready ? progress : 'Waiting for current prices'}</p>
+          </div>
+        ) : points.length > 1 ? (
+          <PriceChart
+            history={chart}
+            theme={theme}
+            fmt={fmt}
+            intraday={false}
+            period={since ? `since ${day(since)}` : `over ${period.long}`}
+            label="Value of today's holdings"
+            note={note}
+            markers={markers}
+            formatTime={(t) => (t % (DAY_MS / 1000) ? 'Now' : day(t))}
+          />
+        ) : (
+          <div className="chart-placeholder">
+            <p>{missing.length ? (error?.message ?? 'No price history has been loaded.') : 'CoinGecko has no price history for these coins.'}</p>
+            {missing.length > 0 && (
+              <button className="btn" onClick={retry}>
+                Try again
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {points.length > 1 && !early && (
+        <div className="value-chart-notes muted">
+          {joined.length > 0 && (
+            <p>
+              Prices of {withDays(joined)} begin only on the day shown. The line steps up there because the coin joins
+              in, not because of a gain, so no change in percent is given.
+            </p>
+          )}
+          {ended.length > 0 && <p>There are no newer prices of {withDays(ended)}; the last one is carried on.</p>}
+          {unlisted.length > 0 && <p>Left out, because CoinGecko has no price history: {listed(unlisted.map(nameOf))}.</p>}
+          {!loading && missing.length > 0 && (
+            <div className="value-chart-missing">
+              <p>
+                Not in the line, because the price history is not loaded: {listed(missing.map(nameOf))}.
+                {error && ` ${error.message}`}
+              </p>
+              <button className="btn" onClick={() => (wanted > done ? retry() : setLimit((l) => l + AT_ONCE))}>
+                {wanted > done ? 'Try again' : `Load ${Math.min(AT_ONCE, missing.length)} more`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

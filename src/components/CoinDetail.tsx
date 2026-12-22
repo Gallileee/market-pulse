@@ -71,15 +71,20 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
             theme={theme}
             fmt={fmt}
             intraday={range === '1' || range === '7'}
-            rangeLabel={current.long}
+            period={`over ${current.long}`}
           />
-        ) : history.error ? (
+        ) : history.error && !history.loading ? (
           <div className="chart-placeholder">
             <p>{history.error.message}</p>
             <button className="btn" onClick={history.reload}>Try again</button>
           </div>
         ) : (
           <div className="chart-placeholder skeleton" aria-label="Loading chart" />
+        )}
+        {history.data && history.error && history.updatedAt && (
+          <p className="field-hint">
+            The chart could not be refreshed; this one is from {fmt.date(history.updatedAt / 1000, true)}.
+          </p>
         )}
       </div>
 
