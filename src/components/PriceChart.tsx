@@ -9,7 +9,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { History } from '../api';
-import type { Formatters } from '../format';
+import { axisStep, type Formatters } from '../format';
 import type { Theme } from '../hooks';
 
 interface Props {
@@ -121,6 +121,8 @@ export function PriceChart({
   }, [theme, tone, fmt, intraday]);
 
   useEffect(() => {
+    const minMove = axisStep(Math.max(...history.prices.map((p) => p.value)));
+    area.current?.applyOptions({ priceFormat: { type: 'price', minMove, precision: Math.round(-Math.log10(minMove)) } });
     area.current?.setData(history.prices.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
     volume.current?.setData(history.volumes.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
     area.current?.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: hasVolume ? 0.24 : 0.04 } });

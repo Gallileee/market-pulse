@@ -125,3 +125,28 @@ test('next to holdings only their prices are refreshed, and the market again on 
   await page.clock.runFor(100);
   await expect.poll(() => api.count('markets')).toBe(2);
 });
+
+test('has a scale also for a portfolio worth a fraction of a cent', async ({ page }) => {
+  await openPortfolio(page, [holding('dogecoin', 0.001, 0)]);
+  await expect(chart(page, /over 3 months/)).toBeVisible();
+  // The axis is drawn on a canvas: count the separate lines of text on it.
+  const labels = () =>
+    page.evaluate(() => {
+      const axis = document.querySelector<HTMLCanvasElement>('.chart-canvas tr:first-child td:last-child canvas')!;
+      const { width, height } = axis;
+      const { data } = axis.getContext('2d')!.getImageData(0, 0, width, height);
+      let lines = 0;
+      let inText = false;
+      for (let y = 0; y < height; y++) {
+        let ink = false;
+        for (let x = 0; x < width && !ink; x++) {
+          const at = (y * width + x) * 4;
+          ink = data[at + 3] > 0 && data[at] + data[at + 1] + data[at + 2] < 600;
+        }
+        if (ink && !inText) lines++;
+        inText = ink;
+      }
+      return lines;
+    });
+  await expect.poll(labels).toBeGreaterThanOrEqual(3);
+});
