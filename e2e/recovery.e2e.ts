@@ -6,12 +6,11 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const chart = (page: Page) => page.getByRole('img', { name: /Value of today's holdings/ });
 const status = (page: Page) => page.locator('.live-label');
 
-/** Lets the client's own retries (4, 8 and 12 s) run out. */
+/** Lets the first request and the client's own three retries (after 4, 8 and 12 s) all fail. */
 async function exhaustRetries(page: Page, seen: () => number) {
-  const before = seen();
   await expect(async () => {
     await page.clock.runFor(4_000);
-    expect(seen()).toBeGreaterThanOrEqual(before + 3);
+    expect(seen()).toBeGreaterThanOrEqual(4);
   }).toPass();
 }
 
