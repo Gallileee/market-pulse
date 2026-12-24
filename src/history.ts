@@ -1,7 +1,8 @@
-// What today's holdings would have been worth on past days: loading the coins' daily
-// prices within the API's rate limit, and adding them up.
+// What the portfolio was worth on past days: loading the coins' daily
+// prices within the API's rate limit, and multiplying them by
+// what was held on each day.
 import { ApiError, fetchHistory, isUsableId, wait, type Currency, type Point, type Prices } from './api';
-import type { Holding } from './portfolio';
+import { dayNumber, type Ledger, type Step, type Trade } from './ledger';
 
 export const DAY_MS = 86_400_000;
 /** The free API goes back a year, and one request for the year answers every shorter range too. */
@@ -149,25 +150,58 @@ export interface CoinDay {
   time: number;
 }
 
+/** Purchases and sales that take effect at one point of the line. */
+export interface TradeMark {
+  time: number;
+  /** Symbols of the coins, or names where there is none. */
+  bought: string[];
+  sold: string[];
+}
+
 export interface ValueHistory {
   points: Point[];
-  /** Set when prices begin later than the period does. */
+  /** Set when the line begins later than the period does, for want of prices or of holdings. */
   since: number | null;
-  /** Coins whose prices begin after the line does, so it steps up there without any gain. */
+  /** Coins held before their prices begin, so the line steps up there without any gain. */
   joined: CoinDay[];
-  /** Coins whose prices end early; the last one is carried on. */
+  /** Coins held after their prices end; the last one is carried on. */
   ended: CoinDay[];
+  /** Purchases and sales along the line, of the coins that are in it. */
+  marks: TradeMark[];
+  /**
+   * How much of the change along the line is not money put in or taken out, and the net sum
+   * of that money. Null when it cannot be told: a coin has joined, or a transaction was in another currency.
+   */
+  gain: { value: number; added: number } | null;
+}
+
+/** The amount held at 00:00 UTC of a day, which a purchase on that day is not yet part of. */
+export function heldAt(steps: Step[], day: number): number {
+  let amount = 0;
+  for (const step of steps) {
+    if (step.day >= day) break;
+    amount = step.amount;
+  }
+  return amount;
+}
+
+/** Ids of the coins held at any time in the last `days`. */
+export function heldWithin(ledger: Ledger, days: number, now: number): string[] {
+  const start = dayOf(now) - days;
+  return [...ledger.steps]
+    .filter(([, steps]) => heldAt(steps, start) > 0 || steps.some((s) => s.day >= start && s.amount > 0))
+    .map(([id]) => id);
 }
 
 // The newest day or two can still be missing at the source.
 const SLACK_DAYS = 2;
 
 /**
- * Today's amounts at the prices of each day, ending with the current ones. Coins without
- * a history are left out; the caller names them.
+ * What was held at each midnight at the prices of that midnight, ending with everything held
+ * now at the current prices. Coins without a history are left out; the caller names them.
  */
 export function valueOverTime(
-  holdings: Holding[],
+  ledger: Ledger,
   histories: Histories,
   quotes: Prices,
   currency: Currency,
@@ -176,35 +210,40 @@ export function valueOverTime(
 ): ValueHistory {
   const today = dayOf(now);
   const start = today - days;
-  const coins = new Map<string, { name: string; symbol: string; amount: number; prices: DayPrice[] }>();
-  for (const { coin, amount } of holdings) {
-    const known = coins.get(coin.id);
-    if (known) known.amount += amount;
-    else if (Object.hasOwn(histories, coin.id)) {
-      const prices = histories[coin.id].filter(([day]) => day <= today);
-      if (prices.length) coins.set(coin.id, { name: coin.name, symbol: coin.symbol, amount, prices });
-    }
-  }
-  const all = [...coins];
-  if (!all.length) return { points: [], since: null, joined: [], ended: [] };
+  const refs = new Map(ledger.counted.map((t) => [t.coin.id, t.coin]));
+  const coins = heldWithin(ledger, days, now).flatMap((id) => {
+    const prices = Object.hasOwn(histories, id) ? histories[id].filter(([day]) => day <= today) : [];
+    if (!prices.length) return [];
+    const steps = ledger.steps.get(id)!;
+    // The first midnight in the period with some of it held. Bought today: only the last point has it.
+    const from = heldAt(steps, start) > 0 ? start : steps.find((s) => s.day >= start && s.amount > 0)!.day + 1;
+    return [{ ...refs.get(id)!, steps, prices, from }];
+  });
+  const none: ValueHistory = { points: [], since: null, joined: [], ended: [], marks: [], gain: null };
+  if (!coins.length) return none;
 
-  const beginning = (prices: DayPrice[]) => Math.max(prices[0][0], start);
-  const earliest = Math.min(...all.map(([, c]) => beginning(c.prices)));
-  const isLate = (prices: DayPrice[]) => beginning(prices) > earliest + SLACK_DAYS;
-  // A day or two of difference is settled by starting with the last of them.
-  const first = Math.max(...all.filter(([, c]) => !isLate(c.prices)).map(([, c]) => beginning(c.prices)));
+  type Held = (typeof coins)[number];
+  const beginning = (c: Held) => Math.max(c.prices[0][0], c.from);
+  const earliest = Math.min(...coins.map(beginning));
+  // A day or two of difference at the start is settled by starting with the last of them.
+  const isLate = (c: Held) => (c.from > earliest ? c.prices[0][0] > c.from : beginning(c) > earliest + SLACK_DAYS);
+  const first = Math.max(...coins.filter((c) => c.from <= earliest && !isLate(c)).map(beginning), earliest);
+  if (first > today) return none;
 
   const totals = new Array<number>(today - first + 1).fill(0);
   let current = 0;
-  for (const [id, { amount, prices }] of all) {
+  for (const { id, steps, prices } of coins) {
     let next = 0;
     let price: number | null = null;
+    let step = 0;
+    let amount = 0;
     for (let day = first; day <= today; day++) {
       while (next < prices.length && prices[next][0] <= day) price = prices[next++][1];
+      while (step < steps.length && steps[step].day < day) amount = steps[step++].amount;
       if (price != null) totals[day - first] += price * amount;
     }
     const quote = Object.hasOwn(quotes, id) ? quotes[id][currency] : null;
-    current += (quote ?? price ?? 0) * amount;
+    current += (quote ?? price ?? 0) * steps.at(-1)!.amount;
   }
 
   const seconds = (day: number) => (day * DAY_MS) / 1000;
@@ -212,15 +251,42 @@ export function valueOverTime(
   const nowSeconds = Math.floor(now / 1000);
   if (nowSeconds > points[points.length - 1].time) points.push({ time: nowSeconds, value: current });
 
-  const list = all.map(([, c]) => c);
+  const joined = coins
+    .filter(isLate)
+    .map((c) => ({ name: c.name, symbol: c.symbol, time: seconds(c.prices[0][0]) }));
+  const inLine = new Set(coins.map((c) => c.id));
+  const moves = ledger.counted.filter((t) => inLine.has(t.coin.id) && t.date != null && dayNumber(t.date) >= first);
+
   return {
     points,
     since: first > start + SLACK_DAYS ? seconds(first) : null,
-    joined: list
-      .filter((c) => isLate(c.prices))
-      .map((c) => ({ name: c.name, symbol: c.symbol, time: seconds(c.prices[0][0]) })),
-    ended: list
-      .map((c) => ({ name: c.name, symbol: c.symbol, time: seconds(c.prices[c.prices.length - 1][0]) }))
-      .filter((c) => c.time < seconds(today - SLACK_DAYS)),
+    joined,
+    ended: coins.flatMap((c) => {
+      const last = c.prices[c.prices.length - 1][0];
+      const stillHeld = c.steps.at(-1)!.amount > 0 || heldAt(c.steps, Math.max(last, first) + 1) > 0;
+      return last < today - SLACK_DAYS && stillHeld ? [{ name: c.name, symbol: c.symbol, time: seconds(last) }] : [];
+    }),
+    marks: marksOf(moves, (day) => Math.min(seconds(day + 1), points[points.length - 1].time)),
+    gain: joined.length ? null : gainOf(moves, points, currency),
   };
+}
+
+function marksOf(moves: Trade[], timeOf: (day: number) => number): TradeMark[] {
+  const marks = new Map<number, TradeMark>();
+  for (const { side, coin, date } of moves) {
+    const time = timeOf(dayNumber(date!));
+    const mark = marks.get(time) ?? { time, bought: [], sold: [] };
+    const list = side === 'buy' ? mark.bought : mark.sold;
+    const name = coin.symbol.toUpperCase() || coin.name;
+    if (!list.includes(name)) list.push(name);
+    marks.set(time, mark);
+  }
+  return [...marks.values()];
+}
+
+/** Fees count as a loss: they were paid, and are not in the value. */
+function gainOf(moves: Trade[], points: Point[], currency: Currency): ValueHistory['gain'] {
+  if (moves.some((t) => t.currency !== currency)) return null;
+  const added = moves.reduce((sum, t) => sum + (t.side === 'buy' ? t.total + t.fee : t.fee - t.total), 0);
+  return { value: points[points.length - 1].value - points[0].value - added, added };
 }

@@ -109,7 +109,7 @@ export class FakeApi {
       max_supply: null,
       ath: price * 2,
       ath_change_percentage: -50,
-      sparkline_in_7d: { price: [1, 2, 3, 2].map((n) => n * price) },
+      sparkline_in_7d: { price: [1, 1 + c.change / 200, 1 + c.change / 50].map((n) => n * price) },
     };
   }
 }
@@ -168,7 +168,7 @@ export const holding = (id: string, amount: number, paid: number, currency: Curr
   return { id: `h-${id}`, coin: { id, name: coin.name, symbol: coin.symbol, image: image(id) }, amount, paid, currency };
 };
 
-/** Opens the portfolio with holdings saved by an earlier visit. */
+/** Opens the portfolio with holdings as the first version saved them, without dates. */
 export async function openPortfolio(page: Page, holdings: ReturnType<typeof holding>[] = []) {
   if (holdings.length) {
     await page.addInitScript((saved) => {
@@ -177,6 +177,26 @@ export async function openPortfolio(page: Page, holdings: ReturnType<typeof hold
   }
   await page.goto('./#portfolio');
 }
+
+export function trade(side: 'buy' | 'sell', id: string, date: string | null, amount: number, total: number, more: object = {}) {
+  const { coin, currency } = holding(id, amount, total);
+  return { id: `${side}-${id}-${date}`, side, coin, amount, total, fee: 0, currency, date, ...more };
+}
+
+/** Opens the portfolio with transactions saved by an earlier visit. */
+export async function openTrades(page: Page, trades: ReturnType<typeof trade>[]) {
+  await page.addInitScript((saved) => {
+    if (!localStorage.getItem('mp:portfolio:v2')) localStorage.setItem('mp:portfolio:v2', saved);
+  }, JSON.stringify({ version: 2, trades }));
+  await page.goto('./#portfolio');
+}
+
+/** Another tab saves something else. */
+export const saveElsewhere = (page: Page, trades: ReturnType<typeof trade>[]) =>
+  page.evaluate((saved) => {
+    localStorage.setItem('mp:portfolio:v2', saved);
+    dispatchEvent(new StorageEvent('storage', { key: 'mp:portfolio:v2' }));
+  }, JSON.stringify({ version: 2, trades }));
 
 /** The figures of one holding, by the coin's name. */
 export const row = (page: Page, coin: string) => page.locator('.holdings tbody tr').filter({ hasText: coin });

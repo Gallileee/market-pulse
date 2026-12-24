@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Coin } from '../api';
 import { trend, type Formatters } from '../format';
-import { useFlash } from '../hooks';
+import { isSlots, type Slots } from '../compare';
+import { useFlash, useLocalStorage } from '../hooks';
+import { Compare } from './Compare';
 import { Sparkline } from './Sparkline';
 
 type SortKey = 'rank' | 'name' | 'price' | 'h1' | 'h24' | 'd7' | 'mcap' | 'volume';
-type View = 'all' | 'watch';
+type View = 'all' | 'watch' | 'compare';
+
+const FIRST_COMPARED: Slots = ['bitcoin', 'ethereum', 'solana', null, null];
 
 const sortValue: Record<SortKey, (c: Coin) => number | string> = {
   rank: (c) => c.market_cap_rank,
@@ -31,6 +35,7 @@ const columns: { key: SortKey; label: string; className?: string }[] = [
 
 interface Props {
   coins?: Coin[];
+  updatedAt?: number;
   fmt: Formatters;
   selectedId: string;
   onSelect: (id: string) => void;
@@ -38,10 +43,12 @@ interface Props {
   onToggleWatch: (id: string) => void;
 }
 
-export function MarketTable({ coins, fmt, selectedId, onSelect, watchlist, onToggleWatch }: Props) {
+export function MarketTable({ coins, updatedAt, fmt, selectedId, onSelect, watchlist, onToggleWatch }: Props) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>('all');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'rank', dir: 1 });
+  const [compared, setCompared] = useLocalStorage<Slots>('mp:compare', FIRST_COMPARED, isSlots);
+  const comparing = view === 'compare';
   const search = useRef<HTMLInputElement>(null);
 
   // "/" jumps to search, like on GitHub.
@@ -62,7 +69,7 @@ export function MarketTable({ coins, fmt, selectedId, onSelect, watchlist, onTog
     const q = query.trim().toLowerCase();
     const get = sortValue[sort.key];
     return coins
-      .filter((c) => view === 'all' || watchlist.includes(c.id))
+      .filter((c) => view !== 'watch' || watchlist.includes(c.id))
       .filter((c) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q))
       .sort((a, b) => {
         const x = get(a);
@@ -79,82 +86,91 @@ export function MarketTable({ coins, fmt, selectedId, onSelect, watchlist, onTog
   return (
     <section className="card table-card" aria-label="Markets">
       <div className="table-toolbar">
-        <div className="segmented" role="tablist" aria-label="Which coins to show">
+        <div className="segmented" role="tablist" aria-label="What to show">
           <button role="tab" aria-selected={view === 'all'} onClick={() => setView('all')}>
             Top 50
           </button>
           <button role="tab" aria-selected={view === 'watch'} onClick={() => setView('watch')}>
             Watchlist <span className="count">{watchlist.length}</span>
           </button>
+          <button role="tab" aria-selected={comparing} onClick={() => setView('compare')}>
+            Compare
+          </button>
         </div>
-        <label className="search">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M8.5 3a5.5 5.5 0 1 0 3.4 9.8l3.6 3.7 1.1-1.1-3.7-3.6A5.5 5.5 0 0 0 8.5 3Zm0 1.6a3.9 3.9 0 1 1 0 7.8 3.9 3.9 0 0 1 0-7.8Z" />
-          </svg>
-          <input
-            ref={search}
-            type="search"
-            placeholder="Search coins"
-            aria-label="Search coins by name or symbol"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <kbd aria-hidden="true">/</kbd>
-        </label>
-      </div>
-
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th className="col-star"><span className="sr-only">Watchlist</span></th>
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  className={col.className}
-                  aria-sort={sort.key === col.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
-                >
-                  <button className="sort" onClick={() => toggleSort(col.key)}>
-                    {col.label}
-                    <span className="sort-arrow" aria-hidden="true">
-                      {sort.key === col.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
-                    </span>
-                  </button>
-                </th>
-              ))}
-              <th className="right hide-sm">Last 7 days</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!coins &&
-              Array.from({ length: 10 }, (_, i) => (
-                <tr key={i} className="skeleton-row">
-                  <td colSpan={10}>
-                    <div className="skeleton" style={{ height: 18 }} />
-                  </td>
-                </tr>
-              ))}
-            {rows.map((coin) => (
-              <Row
-                key={coin.id}
-                coin={coin}
-                fmt={fmt}
-                selected={coin.id === selectedId}
-                watched={watchlist.includes(coin.id)}
-                onSelect={onSelect}
-                onToggleWatch={onToggleWatch}
-              />
-            ))}
-          </tbody>
-        </table>
-        {coins && rows.length === 0 && (
-          <p className="empty">
-            {view === 'watch' && !query
-              ? 'Your watchlist is empty. Star a coin to keep it here.'
-              : `Nothing matches “${query}”.`}
-          </p>
+        {!comparing && (
+          <label className="search">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M8.5 3a5.5 5.5 0 1 0 3.4 9.8l3.6 3.7 1.1-1.1-3.7-3.6A5.5 5.5 0 0 0 8.5 3Zm0 1.6a3.9 3.9 0 1 1 0 7.8 3.9 3.9 0 0 1 0-7.8Z" />
+            </svg>
+            <input
+              ref={search}
+              type="search"
+              placeholder="Search coins"
+              aria-label="Search coins by name or symbol"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <kbd aria-hidden="true">/</kbd>
+          </label>
         )}
       </div>
+
+      {comparing && coins ? (
+        <Compare coins={coins} fmt={fmt} slots={compared} onChange={setCompared} updatedAt={updatedAt ?? 0} />
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th className="col-star"><span className="sr-only">Watchlist</span></th>
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={col.className}
+                    aria-sort={sort.key === col.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
+                  >
+                    <button className="sort" onClick={() => toggleSort(col.key)}>
+                      {col.label}
+                      <span className="sort-arrow" aria-hidden="true">
+                        {sort.key === col.key ? (sort.dir === 1 ? '▲' : '▼') : ''}
+                      </span>
+                    </button>
+                  </th>
+                ))}
+                <th className="right hide-sm">Last 7 days</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!coins &&
+                Array.from({ length: 10 }, (_, i) => (
+                  <tr key={i} className="skeleton-row">
+                    <td colSpan={10}>
+                      <div className="skeleton" style={{ height: 18 }} />
+                    </td>
+                  </tr>
+                ))}
+              {rows.map((coin) => (
+                <Row
+                  key={coin.id}
+                  coin={coin}
+                  fmt={fmt}
+                  selected={coin.id === selectedId}
+                  watched={watchlist.includes(coin.id)}
+                  onSelect={onSelect}
+                  onToggleWatch={onToggleWatch}
+                />
+              ))}
+            </tbody>
+          </table>
+          {coins && rows.length === 0 && (
+            <p className="empty">
+              {view === 'watch' && !query
+                ? 'Your watchlist is empty. Star a coin to keep it here.'
+                : `Nothing matches “${query}”.`}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

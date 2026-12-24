@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CURRENCIES, fetchGlobal, fetchHistory, fetchMarkets, type Currency, type Range } from './api';
+import { buildLedger } from './ledger';
 import { formatAge, makeFormatters } from './format';
 import { useAsync, useLocalStorage, useNow, usePortfolio, usePrices, useTheme, useView } from './hooks';
 import { CoinDetail } from './components/CoinDetail';
@@ -32,7 +33,9 @@ export default function App() {
   );
 
   const portfolio = usePortfolio();
-  const heldIds = view === 'portfolio' ? portfolio.holdings.map((h) => h.coin.id) : [];
+  const { trades } = portfolio;
+  const ownIds = useMemo(() => buildLedger(trades).positions.flatMap((p) => (p.amount ? [p.coin.id] : [])), [trades]);
+  const heldIds = view === 'portfolio' ? ownIds : [];
   const held = usePrices(heldIds, REFRESH_MS);
   // Next to holdings the list only feeds the coin picker, which needs it once but not fresh.
   const markets = useAsync((s) => fetchMarkets(currency, s), [currency], REFRESH_MS, true, heldIds.length > 0);
@@ -139,6 +142,7 @@ export default function App() {
               <div className="layout-table">
                 <MarketTable
                   coins={markets.data}
+                  updatedAt={markets.updatedAt}
                   fmt={fmt}
                   selectedId={selectedId}
                   onSelect={select}

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, holding, openPortfolio, row, test } from './fixtures.ts';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const chart = (page: Page) => page.getByRole('img', { name: /Value of today's holdings/ });
+const chart = (page: Page) => page.getByRole('img', { name: /Value of the portfolio/ });
 const status = (page: Page) => page.locator('.live-label');
 
 /** Lets the first request and the client's own three retries (after 4, 8 and 12 s) all fail. */
@@ -17,9 +17,9 @@ async function exhaustRetries(page: Page, seen: () => number) {
 async function addSolana(page: Page) {
   await page.getByRole('combobox', { name: 'Coin' }).fill('sol');
   await page.getByRole('option', { name: /Solana/ }).click();
-  await page.getByLabel('Amount you hold').fill('10');
+  await page.getByLabel('Amount you bought').fill('10');
   await page.getByLabel('Total you paid').fill('1000');
-  await button(page, 'Add holding').click();
+  await button(page, 'Add purchase').click();
 }
 
 test('the error of the market list goes away by itself next to holdings', async ({ page, api }) => {

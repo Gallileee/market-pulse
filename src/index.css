@@ -23,6 +23,12 @@
   --volume: rgba(91, 100, 116, 0.22);
   --series-1: #f59e0b;
   --series-2: #6366f1;
+  /* Checked for colour blindness between neighbours; every line is also named with its value. */
+  --compare-1: #257de0;
+  --compare-2: #f47230;
+  --compare-3: #00b894;
+  --compare-4: #f2a600;
+  --compare-5: #ee7fac;
 
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
   --radius: 14px;
@@ -51,6 +57,11 @@
   --volume: rgba(148, 157, 176, 0.18);
   --series-1: #fbbf24;
   --series-2: #818cf8;
+  --compare-1: #338ced;
+  --compare-2: #e76624;
+  --compare-3: #00a888;
+  --compare-4: #d28e05;
+  --compare-5: #e24d8b;
 
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02);
   color-scheme: dark;

@@ -2,29 +2,38 @@ import { describe, expect, it } from 'vitest';
 import type { Currency, Prices } from './api';
 import {
   BACKUP_KEY,
-  loadHoldings,
+  loadTrades,
+  MAX_COINS,
+  MAX_TRADES,
   mergePrices,
   parseAmount,
-  restoreHolding,
-  saveHoldings,
+  OLD_STORAGE_KEY,
+  overLimit,
+  readTrade,
+  restoreTrade,
+  saveTrades,
   STALE_MS,
   STORAGE_KEY,
   toInputValue,
-  valuePortfolio,
-  type Holding,
+  valuePortfolio as value,
 } from './portfolio';
+import { buildLedger, type Trade } from './ledger';
 
 const NOW = 1_800_000_000_000;
 
-function holding(coin: string, amount: number, paid: number, currency: Currency = 'usd'): Holding {
+function holding(coin: string, amount: number, total: number, currency: Currency = 'usd'): Trade {
   return {
     id: `${coin}-${amount}-${currency}`,
+    side: 'buy',
     coin: { id: coin, name: coin, symbol: coin.slice(0, 3), image: '' },
     amount,
-    paid,
+    total,
+    fee: 0,
     currency,
+    date: null,
   };
 }
+const valuePortfolio = (trades: Trade[], ...rest: [Prices, Currency, number]) => value(buildLedger(trades).positions, ...rest);
 
 const prices: Prices = {
   bitcoin: { usd: 100, eur: 90, czk: 2000, at: NOW },
@@ -90,18 +99,20 @@ describe('valuePortfolio', () => {
   it('values holdings, their profit and share', () => {
     const p = valuePortfolio([holding('ethereum', 10, 125), holding('bitcoin', 3, 200)], prices, 'usd', NOW);
     expect(p.total).toBe(400);
-    expect(p.rows.map((r) => [r.holding.coin.id, r.value, r.profit, r.profitPct, r.share])).toEqual([
+    expect(p.rows.map((r) => [r.position.coin.id, r.value, r.profit, r.profitPct, r.share])).toEqual([
       ['bitcoin', 300, 100, 50, 75],
       ['ethereum', 100, -25, -20, 25],
     ]);
-    expect(p.costs).toEqual([{ currency: 'usd', paid: 325, profit: 75, profitPct: (75 / 325) * 100 }]);
+    expect(p.costs).toEqual([
+      { currency: 'usd', paid: 325, profit: 75, profitPct: (75 / 325) * 100, sales: 0, realised: 0, realisedPct: null },
+    ]);
   });
 
   it('counts profit in the currency paid and never mixes currencies', () => {
     const p = valuePortfolio([holding('bitcoin', 1, 100, 'eur'), holding('ethereum', 1, 5)], prices, 'usd', NOW);
     expect(p.total).toBe(110);
     expect(p.rows[0]).toMatchObject({ value: 100, profit: -10, profitPct: -10 });
-    expect(p.costs).toEqual([
+    expect(p.costs).toMatchObject([
       { currency: 'usd', paid: 5, profit: 5, profitPct: 100 },
       { currency: 'eur', paid: 100, profit: -10, profitPct: -10 },
     ]);
@@ -109,17 +120,39 @@ describe('valuePortfolio', () => {
 
   it('leaves a coin without a price out of the value and profit, not out of what was paid', () => {
     const p = valuePortfolio([holding('gone', 5, 50), holding('bitcoin', 1, 50)], prices, 'usd', NOW);
-    expect(p.rows.map((r) => r.holding.coin.id)).toEqual(['bitcoin', 'gone']);
+    expect(p.rows.map((r) => r.position.coin.id)).toEqual(['bitcoin', 'gone']);
     expect(p.rows[1]).toMatchObject({ price: null, value: null, profit: null, share: null });
     expect(p.rows[0].share).toBe(100);
     expect(p.total).toBe(100);
-    expect(p.costs[0]).toEqual({ currency: 'usd', paid: 100, profit: 50, profitPct: 100 });
+    expect(p.costs[0]).toMatchObject({ currency: 'usd', paid: 100, profit: 50, profitPct: 100 });
   });
 
   it('has no total, instead of zero, when nothing has a price', () => {
     const p = valuePortfolio([holding('gone', 5, 50)], {}, 'usd', NOW);
     expect(p.total).toBeNull();
     expect(p.costs[0]).toMatchObject({ paid: 50, profit: null, profitPct: null });
+  });
+
+  it('keeps what sales made apart from the profit on what is held', () => {
+    const sale: Trade = { ...holding('bitcoin', 1, 90), id: 's', side: 'sell', date: '2026-01-01' };
+    const all: Trade = { ...holding('gone', 1, 30), id: 'x', side: 'sell', date: '2026-01-01' };
+    const p = valuePortfolio([holding('bitcoin', 4, 200), sale, holding('gone', 1, 50), all], prices, 'usd', NOW);
+    // The coin sold out has no price, and needs none.
+    expect(p.total).toBe(300);
+    expect(p.rows.map((r) => [r.position.amount, r.value, r.share])).toEqual([[3, 300, 100], [0, 0, null]]);
+    expect(p.costs).toEqual([
+      { currency: 'usd', paid: 150, profit: 150, profitPct: 100, sales: 2, realised: 20, realisedPct: 20 },
+    ]);
+  });
+
+  it('does not take a coin that was sold for a known value of zero', () => {
+    const sold = [holding('ethereum', 1, 50), { ...holding('ethereum', 1, 60), id: 's', side: 'sell', date: '2026-01-01' } as Trade];
+    const p = valuePortfolio([holding('bitcoin', 1, 50), ...sold], {}, 'usd', NOW);
+    expect(p.total).toBeNull();
+    expect(p.costs[0]).toMatchObject({ paid: 50, profit: null, profitPct: null, realised: 10 });
+    const none = valuePortfolio(sold, {}, 'usd', NOW);
+    expect(none.total).toBe(0);
+    expect(none.costs[0]).toMatchObject({ paid: 0, profit: 0, profitPct: null });
   });
 
   it('gives no percentage for something that cost nothing', () => {
@@ -175,18 +208,18 @@ describe('mergePrices', () => {
   });
 });
 
-describe('restoreHolding', () => {
+describe('restoreTrade', () => {
   const [a, b, c] = [holding('a', 1, 1), holding('b', 1, 1), holding('c', 1, 1)];
 
   it('puts it back where it was', () => {
-    expect(restoreHolding([a, c], b, 1)).toEqual([a, b, c]);
+    expect(restoreTrade([a, c], b, 1)).toEqual([a, b, c]);
   });
   it('changes nothing when it is already back', () => {
     const all = [a, { ...b }, c];
-    expect(restoreHolding(all, b, 1)).toBe(all);
+    expect(restoreTrade(all, b, 1)).toBe(all);
   });
   it('gives it a new id when the old one now belongs to something else', () => {
-    const all = restoreHolding([a, { ...b, amount: 2 }], b, 1);
+    const all = restoreTrade([a, { ...b, amount: 2 }], b, 1);
     expect(all).toHaveLength(3);
     expect(new Set(all.map((h) => h.id)).size).toBe(3);
   });
@@ -204,25 +237,52 @@ describe('mergePrices with awkward input', () => {
   });
 });
 
+describe('readTrade', () => {
+  const good: Trade = { ...holding('bitcoin', 1, 5), date: '2026-03-14', fee: 0.5 };
+  it('takes a transaction, and one without a fee', () => {
+    expect(readTrade(good)).toEqual(good);
+    expect(readTrade({ ...good, fee: undefined })).toEqual({ ...good, fee: 0 });
+  });
+  it.each([
+    [{ side: 'swap' }, /neither/],
+    [{ total: '5' }, /sum that is not a number/],
+    [{ total: -5 }, /below zero/],
+    [{ fee: -1 }, /fee below zero/],
+    [{ fee: '1' }, /fee that is not a number/],
+    [{ fee: 1e300 }, /too large/],
+    [{ date: '14.3.2026' }, /not a day/],
+    [{ date: 20260314 }, /not a day/],
+    [{ date: '2026-02-30' }, /not a day/],
+    [{ side: 'sell', date: null }, /sale without a date/],
+  ])('refuses %j', (change, reason) => expect(readTrade({ ...good, ...change })).toMatch(reason));
+});
+
+it('limits transactions, and separately the coins', () => {
+  const list = (n: number, coins: number) => Array.from({ length: n }, (_, i) => holding(`c${i % coins}`, i + 1, 1));
+  expect(overLimit(list(MAX_TRADES, MAX_COINS))).toBeNull();
+  expect(overLimit(list(MAX_TRADES + 1, 1))).toMatch(/501 transactions.*500/);
+  expect(overLimit(list(MAX_COINS + 1, MAX_COINS + 1))).toMatch(/101 coins.*100/);
+});
+
 describe('storage', () => {
   const list = [holding('bitcoin', 0.5, 1000, 'czk'), holding('ethereum', 1e-8, 0)];
 
   it('round-trips', () => {
     const s = memoryStorage();
-    expect(saveHoldings(list, s)).toBe(true);
-    expect(loadHoldings(s)).toEqual({ holdings: list, problem: false });
+    expect(saveTrades(list, s)).toBe(true);
+    expect(loadTrades(s)).toEqual({ trades: list, problem: false });
     expect(s.data.has(BACKUP_KEY)).toBe(false);
   });
 
   it('starts empty', () => {
-    expect(loadHoldings(memoryStorage())).toEqual({ holdings: [], problem: false });
+    expect(loadTrades(memoryStorage())).toEqual({ trades: [], problem: false });
   });
 
-  it.each(['{oops', 'null', '42', '[]', '{"version":2,"holdings":[]}', '{"version":1,"holdings":{}}'])(
+  it.each(['{oops', 'null', '42', '[]', '{"version":3,"trades":[]}', '{"version":2,"holdings":[]}', '{"version":2,"trades":{}}'])(
     'survives %s and keeps the original',
     (raw) => {
       const s = memoryStorage({ [STORAGE_KEY]: raw });
-      expect(loadHoldings(s)).toEqual({ holdings: [], problem: true });
+      expect(loadTrades(s)).toEqual({ trades: [], problem: true });
       expect(s.data.get(BACKUP_KEY)).toBe(raw);
     },
   );
@@ -235,25 +295,59 @@ describe('storage', () => {
       { ...good, amount: -1 },
       { ...good, amount: 0 },
       { ...good, amount: 1e300 },
-      { ...good, paid: null },
+      { ...good, total: null },
       { ...good, currency: 'gbp' },
       { ...good, currency: 'toString' },
       { ...good, coin: { id: '' } },
       { ...good, coin: undefined },
     ];
-    const raw = JSON.stringify({ version: 1, holdings: [...broken, good] });
+    const raw = JSON.stringify({ version: 2, trades: [...broken, good] });
     const s = memoryStorage({ [STORAGE_KEY]: raw });
-    expect(loadHoldings(s)).toEqual({ holdings: [good], problem: true });
+    expect(loadTrades(s)).toEqual({ trades: [good], problem: true });
     expect(s.data.get(BACKUP_KEY)).toBe(raw);
   });
 
   it('gives duplicate entries their own ids and drops image addresses that are not https', () => {
     const odd = { ...list[0], coin: { ...list[0].coin, image: 'javascript:alert(1)' } };
-    const s = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, holdings: [odd, odd] }) });
-    const { holdings, problem } = loadHoldings(s);
+    const s = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ version: 2, trades: [odd, odd] }) });
+    const { trades, problem } = loadTrades(s);
     expect(problem).toBe(false);
-    expect(new Set(holdings.map((h) => h.id)).size).toBe(2);
-    expect(holdings[0].coin.image).toBe('');
+    expect(new Set(trades.map((h) => h.id)).size).toBe(2);
+    expect(trades[0].coin.image).toBe('');
+  });
+
+  describe('from the first version', () => {
+    const coin = { id: 'bitcoin', name: 'Bitcoin', symbol: 'btc', image: 'https://coin-images.coingecko.com/b.png' };
+    const old = [
+      { id: 'a', coin, amount: 0.1, paid: 1000.55, currency: 'czk' },
+      { id: 'b', coin, amount: 0.2, paid: 0, currency: 'czk' },
+    ];
+    const text = JSON.stringify({ version: 1, holdings: old });
+
+    it('takes every holding over as a purchase without a date', () => {
+      const s = memoryStorage({ [OLD_STORAGE_KEY]: text });
+      const { trades, problem } = loadTrades(s);
+      expect(problem).toBe(false);
+      const same = { side: 'buy', coin, fee: 0, currency: 'czk', date: null };
+      expect(trades).toEqual([{ ...same, id: 'a', amount: 0.1, total: 1000.55 }, { ...same, id: 'b', amount: 0.2, total: 0 }]);
+      expect(buildLedger(trades).positions).toMatchObject([{ amount: 0.3, cost: 1000.55, sales: 0 }]);
+      expect([...s.data.keys()]).toEqual([OLD_STORAGE_KEY]);
+    });
+
+    it('leaves the old data alone when saving, and does not go back to it', () => {
+      const s = memoryStorage({ [OLD_STORAGE_KEY]: text });
+      expect(saveTrades([], s)).toBe(true);
+      expect(loadTrades(s)).toEqual({ trades: [], problem: false });
+      expect(s.data.get(OLD_STORAGE_KEY)).toBe(text);
+    });
+
+    it('keeps the readable ones and a copy when some are damaged', () => {
+      const raw = JSON.stringify({ version: 1, holdings: [{ ...old[0], paid: null }, old[1]] });
+      const s = memoryStorage({ [OLD_STORAGE_KEY]: raw });
+      const { trades, problem } = loadTrades(s);
+      expect([trades.map((t) => t.id), problem]).toEqual([['b'], true]);
+      expect(s.data.get(BACKUP_KEY)).toBe(raw);
+    });
   });
 
   it('reports storage that cannot be used', () => {
@@ -265,7 +359,7 @@ describe('storage', () => {
         throw new Error('full');
       },
     };
-    expect(loadHoldings(blocked)).toEqual({ holdings: [], problem: false });
-    expect(saveHoldings(list, blocked)).toBe(false);
+    expect(loadTrades(blocked)).toEqual({ trades: [], problem: false });
+    expect(saveTrades(list, blocked)).toBe(false);
   });
 });

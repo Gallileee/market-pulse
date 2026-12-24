@@ -683,6 +683,112 @@ tbody tr.selected {
   text-align: center;
 }
 
+/* ---------- comparison ---------- */
+.compare {
+  padding: 14px;
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.compare-head select {
+  height: 34px;
+  min-width: 0;
+  max-width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 12px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.compare-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.compare-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+}
+.compare-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.compare-remove:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.compare-remove svg {
+  width: 16px;
+  height: 16px;
+}
+.compare-plot {
+  height: 320px;
+}
+.compare-plot svg {
+  display: block;
+  touch-action: pan-y;
+}
+.compare-plot polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.compare-plot text {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-plot .grid {
+  stroke: var(--grid);
+}
+.compare-plot .zero {
+  stroke: var(--text-faint);
+}
+.compare-plot .cross {
+  stroke: var(--text-faint);
+  stroke-dasharray: 3 3;
+}
+.compare-plot circle {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.compare-note {
+  max-width: 75ch;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
 /* ---------- portfolio ---------- */
 .notice {
   display: flex;
@@ -711,9 +817,6 @@ tbody tr.selected {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.layout.portfolio .layout-table:focus {
-  outline: none;
-}
 .tiles-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -739,13 +842,16 @@ tbody tr.selected {
 
 .layout.portfolio {
   grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-areas: 'table detail' 'trades detail';
+  /* The form can be taller than both tables; the rest of its height goes under the second one. */
+  grid-template-rows: auto 1fr;
 }
-.holding-form {
+.trade-form {
   display: grid;
   gap: 14px;
   padding: 18px;
 }
-.holding-form h2 {
+.trade-form h2 {
   margin: 0;
   font-size: 16px;
   letter-spacing: -0.01em;
@@ -849,7 +955,7 @@ tbody tr.selected {
   border-radius: 50%;
 }
 .picker-list .coin-symbol,
-.holdings .coin-symbol {
+.blocks .coin-symbol {
   color: var(--text-muted);
 }
 .picker-name {
@@ -884,14 +990,14 @@ tbody tr.selected {
   font-weight: 700;
 }
 
-.holdings tbody tr,
-.holdings .coin {
+.blocks tbody tr,
+.blocks .coin {
   cursor: default;
 }
-.holdings td {
+.blocks td {
   vertical-align: top;
 }
-.holdings .strong {
+.blocks .strong {
   font-weight: 600;
 }
 .cell-sub,
@@ -933,6 +1039,54 @@ tbody tr.selected {
 }
 .table-notes p + p {
   margin-top: 6px;
+}
+
+.segmented.wide {
+  display: flex;
+}
+.segmented.wide button {
+  flex: 1;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.btn.small {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.layout-trades {
+  grid-area: trades;
+  min-width: 0;
+}
+.layout.portfolio .layout-table:focus {
+  outline: none;
+}
+.trades td {
+  vertical-align: middle;
+}
+.trades .chip {
+  flex: none;
+  margin: 0;
+  min-width: 56px;
+  text-align: center;
+}
+.cell-warning {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  white-space: normal;
+  color: var(--down);
+}
+.table-more {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
 }
 
 /* ---------- value over time ---------- */
@@ -1183,58 +1337,62 @@ tbody tr.selected {
     padding: 8px 11px;
     text-align: center;
   }
-  .holding-form input,
-  .holding-form select {
+  .trade-form input,
+  .trade-form select {
     height: 44px;
     font-size: 16px; /* smaller makes iOS zoom in */
   }
 }
 /* Where the table would not fit, every holding becomes a block of labelled figures. */
 @media (max-width: 900px) {
-  .holdings,
-  .holdings tbody {
+  .blocks,
+  .blocks tbody {
     display: block;
   }
-  .holdings thead {
+  .blocks thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .holdings tbody tr {
+  .blocks tbody tr {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px 16px;
     padding: 14px;
   }
-  .holdings td {
+  .blocks td {
     min-width: 0;
     padding: 0;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .holdings td[data-label]::before {
+  .blocks td[data-label]::before {
     content: attr(data-label);
     display: block;
     font-size: 12px;
     font-weight: 400;
     color: var(--text-muted);
   }
-  .holdings .cell-coin {
+  .blocks .cell-gap,
+  .trades td:empty {
+    display: none;
+  }
+  .blocks .cell-coin {
     align-self: center;
   }
-  .holdings .coin-name {
+  .blocks .coin-name {
     max-width: none;
     white-space: normal;
   }
-  .holdings .cell-actions {
+  .blocks .cell-actions {
     grid-row: 1;
     grid-column: 2;
     text-align: right;
   }
-  .holdings .icon-btn {
+  .blocks .icon-btn {
     width: 40px;
     height: 40px;
   }
@@ -1249,7 +1407,8 @@ tbody tr.selected {
   }
   .layout.portfolio {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'table' 'detail';
+    grid-template-areas: 'table' 'detail' 'trades';
+    grid-template-rows: none;
   }
   .layout.portfolio.is-empty {
     grid-template-areas: 'detail' 'table';

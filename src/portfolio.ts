@@ -1,21 +1,15 @@
 // The portfolio's logic, free of React and the DOM: reading typed numbers,
-// valuing holdings and keeping them in browser storage.
+// valuing positions and keeping the transactions in browser storage.
 import { CURRENCIES, type CoinRef, type Currency, type Prices } from './api';
+import { isDate, type Position, type Trade } from './ledger';
 
-export interface Holding {
-  id: string;
-  /** Copied from the API when added, so a coin outside the top 50 still has a name. */
-  coin: CoinRef;
-  amount: number;
-  /** What the whole amount cost, in `currency`. */
-  paid: number;
-  currency: Currency;
-}
-
-export const STORAGE_KEY = 'mp:portfolio';
+export const STORAGE_KEY = 'mp:portfolio:v2';
+/** Holdings saved before there were dates and sales. Read until there is something newer, never written. */
+export const OLD_STORAGE_KEY = 'mp:portfolio';
 export const BACKUP_KEY = 'mp:portfolio:unreadable';
+export const MAX_TRADES = 500;
 /** Keeps the price request to one URL of a safe length. */
-export const MAX_HOLDINGS = 100;
+export const MAX_COINS = 100;
 export const STALE_MS = 10 * 60_000;
 
 const MAX_AMOUNT = 1e15;
@@ -71,12 +65,12 @@ export function toInputValue(n: number) {
 /* ---------- valuing ---------- */
 
 export interface Row {
-  holding: Holding;
-  /** In the displayed currency; null when the price is unknown. */
+  position: Position;
+  /** In the displayed currency; null when the price is unknown, or nothing is held. */
   price: number | null;
   value: number | null;
   share: number | null;
-  /** In the currency the holding was paid in. */
+  /** On what is still held, in the currency it was paid in. */
   profit: number | null;
   profitPct: number | null;
   /** When the price was last updated at the source (ms). */
@@ -86,10 +80,14 @@ export interface Row {
 
 export interface Cost {
   currency: Currency;
+  /** Of what is still held. */
   paid: number;
-  /** Covers only the holdings with a known price. */
+  /** Covers only the positions with a known price. */
   profit: number | null;
   profitPct: number | null;
+  sales: number;
+  realised: number;
+  realisedPct: number | null;
 }
 
 export interface Valuation {
@@ -113,38 +111,51 @@ const priceOf = (prices: Prices, id: string) => (Object.hasOwn(prices, id) ? pri
  * was paid: restating the cost would need the exchange rate of the purchase day,
  * which nobody entered.
  */
-export function valuePortfolio(holdings: Holding[], prices: Prices, display: Currency, now: number): Valuation {
-  const rows = holdings.map((holding): Row => {
-    const quote = priceOf(prices, holding.coin.id);
+export function valuePortfolio(positions: Position[], prices: Prices, display: Currency, now: number): Valuation {
+  const rows = positions.map((position): Row => {
+    if (!position.amount) {
+      return { position, price: null, value: 0, share: null, profit: 0, profitPct: null, priceAt: null, stale: false };
+    }
+    const quote = priceOf(prices, position.coin.id);
     const price = quote?.[display] ?? null;
-    const paidIn = quote?.[holding.currency] ?? null;
+    const paidIn = quote?.[position.currency] ?? null;
     return {
-      holding,
+      position,
       price,
-      value: price == null ? null : price * holding.amount,
+      value: price == null ? null : price * position.amount,
       share: null,
-      ...(paidIn == null ? { profit: null, profitPct: null } : profitOf(paidIn * holding.amount, holding.paid)),
+      ...(paidIn == null ? { profit: null, profitPct: null } : profitOf(paidIn * position.amount, position.cost)),
       priceAt: quote?.at ?? null,
       stale: price != null && (quote?.at == null || now - quote.at > STALE_MS),
     };
   });
 
-  const known = rows.filter((r) => r.value != null);
-  const total = known.length ? known.reduce((sum, r) => sum + r.value!, 0) : null;
+  // What was sold is worth nothing for certain, which says nothing about the rest.
+  const known = rows.filter((r) => r.position.amount && r.value != null);
+  const allSold = rows.length > 0 && rows.every((r) => !r.position.amount);
+  const total = known.length ? known.reduce((sum, r) => sum + r.value!, 0) : allSold ? 0 : null;
   if (total) for (const r of known) r.share = (r.value! / total) * 100;
-  rows.sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+  // The most valuable first, then what has no price, and at the end what was sold.
+  const rank = (r: Row) => (r.position.amount ? (r.value ?? -1) : -2);
+  rows.sort((a, b) => rank(b) - rank(a));
 
   const costs = [display, ...CURRENCIES.filter((c) => c !== display)].flatMap((currency): Cost[] => {
-    const group = rows.filter((r) => r.holding.currency === currency);
+    const group = rows.filter((r) => r.position.currency === currency);
     if (!group.length) return [];
-    const priced = group.filter((r) => r.profit != null);
-    const pricedCost = priced.reduce((sum, r) => sum + r.holding.paid, 0);
-    const pricedValue = priced.reduce((sum, r) => sum + r.holding.paid + r.profit!, 0);
+    const held = group.filter((r) => r.position.amount);
+    const priced = held.filter((r) => r.profit != null);
+    const pricedCost = priced.reduce((sum, r) => sum + r.position.cost, 0);
+    const soldCost = group.reduce((sum, r) => sum + r.position.soldCost, 0);
+    const realised = group.reduce((sum, r) => sum + r.position.realised, 0);
+    const pricedValue = priced.reduce((sum, r) => sum + r.position.cost + r.profit!, 0);
     return [
       {
         currency,
-        paid: group.reduce((sum, r) => sum + r.holding.paid, 0),
-        ...(priced.length ? profitOf(pricedValue, pricedCost) : { profit: null, profitPct: null }),
+        paid: group.reduce((sum, r) => sum + r.position.cost, 0),
+        ...(priced.length || !held.length ? profitOf(pricedValue, pricedCost) : { profit: null, profitPct: null }),
+        sales: group.reduce((sum, r) => sum + r.position.sales, 0),
+        realised,
+        realisedPct: soldCost > 0 ? (realised / soldCost) * 100 : null,
       },
     ];
   });
@@ -169,78 +180,107 @@ export function mergePrices(old: Prices, latest: Prices): Prices {
 
 /* ---------- comparing and restoring ---------- */
 
-export const sameHolding = (a: Holding, b: Holding) =>
-  a.coin.id === b.coin.id && a.amount === b.amount && a.paid === b.paid && a.currency === b.currency;
+export const sameTrade = (a: Trade, b: Trade) =>
+  a.side === b.side &&
+  a.coin.id === b.coin.id &&
+  a.amount === b.amount &&
+  a.total === b.total &&
+  a.fee === b.fee &&
+  a.currency === b.currency &&
+  a.date === b.date;
 
-/** Puts a removed holding back, unless another tab already did; ids stay unique either way. */
-export function restoreHolding(all: Holding[], holding: Holding, index: number): Holding[] {
-  const twin = all.find((h) => h.id === holding.id);
-  if (twin && sameHolding(twin, holding)) return all;
-  return all.toSpliced(index, 0, twin ? { ...holding, id: newId() } : holding);
+/** Puts a removed transaction back, unless another tab already did; ids stay unique either way. */
+export function restoreTrade(all: Trade[], trade: Trade, index: number): Trade[] {
+  const twin = all.find((t) => t.id === trade.id);
+  if (twin && sameTrade(twin, trade)) return all;
+  return all.toSpliced(index, 0, twin ? { ...trade, id: newId() } : trade);
 }
 
 /* ---------- storage ---------- */
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Returns the holding, or the reason why it is not one. */
-export function readHolding(raw: unknown): Holding | string {
-  const h = raw as Partial<Holding> | null;
-  if (typeof h !== 'object' || !h) return 'is not a holding';
-  const coin = h.coin as Partial<CoinRef> | null | undefined;
+/** Returns the transaction, or the reason why it is not one. */
+export function readTrade(raw: unknown): Trade | string {
+  const t = raw as Partial<Trade> | null;
+  if (typeof t !== 'object' || !t) return 'is not a transaction';
+  if (t.side !== 'buy' && t.side !== 'sell') return 'is neither a "buy" nor a "sell"';
+  const coin = t.coin as Partial<CoinRef> | null | undefined;
   if (typeof coin?.id !== 'string' || !coin.id) return 'has no coin id';
-  if (typeof h.amount !== 'number') return 'has an amount that is not a number';
-  if (!(h.amount > 0)) return 'has an amount that is not above zero';
-  if (typeof h.paid !== 'number') return 'has a paid sum that is not a number';
-  if (!(h.paid >= 0)) return 'has a paid sum below zero';
-  if (!inRange(h.amount) || !inRange(h.paid)) return 'has a number too large or too small to work with';
-  if (!CURRENCIES.includes(h.currency as Currency)) return `is not paid in ${CURRENCIES.join(', ').toUpperCase()}`;
+  if (typeof t.amount !== 'number') return 'has an amount that is not a number';
+  if (!(t.amount > 0)) return 'has an amount that is not above zero';
+  if (typeof t.total !== 'number') return 'has a paid or received sum that is not a number';
+  if (!(t.total >= 0)) return 'has a paid or received sum below zero';
+  const fee = t.fee ?? 0;
+  if (typeof fee !== 'number') return 'has a fee that is not a number';
+  if (!(fee >= 0)) return 'has a fee below zero';
+  if (![t.amount, t.total, fee].every(inRange)) return 'has a number too large or too small to work with';
+  if (!CURRENCIES.includes(t.currency as Currency)) return `is not in ${CURRENCIES.join(', ').toUpperCase()}`;
+  const date = t.date ?? null;
+  if (date !== null && !isDate(date)) return 'has a date that is not a day like 2026-03-14';
+  if (date === null && t.side === 'sell') return 'is a sale without a date';
   const text = (v: unknown, fallback: string) => (typeof v === 'string' && v ? v : fallback);
   return {
-    id: text(h.id, newId()),
+    id: text(t.id, newId()),
+    side: t.side,
     coin: {
       id: coin.id,
       name: text(coin.name, coin.id),
       symbol: text(coin.symbol, ''),
       image: text(coin.image, '').startsWith('https://') ? coin.image! : '',
     },
-    amount: h.amount,
-    paid: h.paid,
-    currency: h.currency as Currency,
+    amount: t.amount,
+    total: t.total,
+    fee,
+    currency: t.currency as Currency,
+    date,
   };
 }
 
+/** A holding of version 1 (coin, amount, paid, currency) is a purchase on an unknown day. */
+export function readHolding(raw: unknown): Trade | string {
+  if (typeof raw !== 'object' || !raw) return 'is not a holding';
+  return readTrade({ ...raw, side: 'buy', total: (raw as { paid?: unknown }).paid, fee: 0, date: null });
+}
+
+/** Finds the entries of either version, or null if there is no such list. */
+export function entriesOf(saved: unknown): { list: unknown[]; read: (raw: unknown) => Trade | string } | null {
+  const { version, holdings, trades } = (saved ?? {}) as { version?: unknown; holdings?: unknown; trades?: unknown };
+  if (version === 1 && Array.isArray(holdings)) return { list: holdings, read: readHolding };
+  if (version === 2 && Array.isArray(trades)) return { list: trades, read: readTrade };
+  return null;
+}
+
 /**
- * Reads the saved holdings. Whatever cannot be read is skipped and `problem` is
- * set; the original text is first copied to BACKUP_KEY, because the next save
- * overwrites it.
+ * Reads the saved transactions, or the holdings saved by the first version. Whatever cannot
+ * be read is skipped and `problem` is set; the original text is first copied to BACKUP_KEY,
+ * because the next save overwrites it.
  */
-export function loadHoldings(store: Store): { holdings: Holding[]; problem: boolean } {
+export function loadTrades(store: Store): { trades: Trade[]; problem: boolean } {
   let raw: string | null = null;
   try {
-    raw = store.getItem(STORAGE_KEY);
+    raw = store.getItem(STORAGE_KEY) ?? store.getItem(OLD_STORAGE_KEY);
   } catch {
     /* storage is blocked; saving will report it */
   }
-  if (raw == null) return { holdings: [], problem: false };
+  if (raw == null) return { trades: [], problem: false };
 
-  let list: unknown[] | null = null;
+  let entries: ReturnType<typeof entriesOf> = null;
   try {
-    const saved = JSON.parse(raw) as { version?: unknown; holdings?: unknown } | null;
-    if (saved?.version === 1 && Array.isArray(saved.holdings)) list = saved.holdings;
+    entries = entriesOf(JSON.parse(raw));
   } catch {
     /* not JSON */
   }
 
   const ids = new Set<string>();
-  const holdings = (list ?? []).flatMap((item) => {
-    const h = readHolding(item);
-    if (typeof h === 'string') return [];
-    if (ids.has(h.id)) h.id = newId();
-    ids.add(h.id);
-    return [h];
+  const trades = (entries?.list ?? []).flatMap((item) => {
+    const t = entries!.read(item);
+    if (typeof t === 'string') return [];
+    if (ids.has(t.id)) t.id = newId();
+    ids.add(t.id);
+    return [t];
   });
-  const problem = !list || holdings.length < list.length;
+  const problem = !entries || trades.length < entries.list.length;
   if (problem) {
     try {
       store.setItem(BACKUP_KEY, raw);
@@ -248,15 +288,22 @@ export function loadHoldings(store: Store): { holdings: Holding[]; problem: bool
       /* no room for a copy */
     }
   }
-  return { holdings, problem };
+  return { trades, problem };
 }
 
 /** Returns false when the browser refused to store them. */
-export function saveHoldings(holdings: Holding[], store: Store): boolean {
+export function saveTrades(trades: Trade[], store: Store): boolean {
   try {
-    store.setItem(STORAGE_KEY, JSON.stringify({ version: 1, holdings }));
+    store.setItem(STORAGE_KEY, JSON.stringify({ version: 2, trades }));
     return true;
   } catch {
     return false;
   }
+}
+
+/** The limits of a portfolio, as a sentence saying which one this list is over. */
+export function overLimit(trades: Trade[]): string | null {
+  if (trades.length > MAX_TRADES) return `That would be ${trades.length} transactions, and a portfolio takes up to ${MAX_TRADES}.`;
+  const coins = new Set(trades.map((t) => t.coin.id)).size;
+  return coins > MAX_COINS ? `That would be ${coins} coins, and a portfolio takes up to ${MAX_COINS}.` : null;
 }
