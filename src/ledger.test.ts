@@ -123,6 +123,14 @@ describe('a sale of more than was held', () => {
     expect(ids({ ...late, amount: 1 })).toEqual([]);
   });
 
+  it('does not stop a purchase that was missing, even if a later sale is then the one too many', () => {
+    const first = buy('2026-01-01', 1, 1);
+    const list = [first, sell('2026-02-01', 5, 1), sell('2026-03-01', 1, 1)];
+    expect(brokenBy(list, buy('2026-01-02', 4, 1))).toEqual([]);
+    expect(brokenBy(list, { ...first, amount: 5 })).toEqual([]);
+    expect(brokenBy(list, { ...first, amount: 0.5 })).toHaveLength(1);
+  });
+
   it('is not blamed on a change that has nothing to do with it', () => {
     expect(brokenBy([sell('2026-01-01', 1, 1)], buy('2026-02-01', 1, 1))).toEqual([]);
   });
@@ -140,6 +148,14 @@ describe('what can be sold on a day', () => {
     expect(sellable(list, 'btc', 'usd', date)).toBe(most);
     if (most) expect(brokenBy(list, sell(date, most, 1))).toEqual([]);
     expect(brokenBy(list, sell(date, most + 0.01, 1))).not.toEqual([]);
+  });
+
+  it('is never rounded up to more than there is', () => {
+    const eth = [99.54017068862915, 0.419049758911133, 1.436046142578125].map((a, i) => buy(`2026-01-0${i + 1}`, a, 1));
+    const all = [...eth, sell('2026-03-01', 0.672807235717773, 1)];
+    const most = sellable(all, 'btc', 'usd', '2026-02-01');
+    expect(most).toBeCloseTo(100.722459354400635, 10);
+    expect(brokenBy(all, sell('2026-02-01', most, 1))).toEqual([]);
   });
 
   it('is nothing for another coin or currency', () => {

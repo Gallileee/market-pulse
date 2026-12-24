@@ -145,6 +145,16 @@ describe('valuePortfolio', () => {
     ]);
   });
 
+  it('does not take a coin that was sold for a known value of zero', () => {
+    const sold = [holding('ethereum', 1, 50), { ...holding('ethereum', 1, 60), id: 's', side: 'sell', date: '2026-01-01' } as Trade];
+    const p = valuePortfolio([holding('bitcoin', 1, 50), ...sold], {}, 'usd', NOW);
+    expect(p.total).toBeNull();
+    expect(p.costs[0]).toMatchObject({ paid: 50, profit: null, profitPct: null, realised: 10 });
+    const none = valuePortfolio(sold, {}, 'usd', NOW);
+    expect(none.total).toBe(0);
+    expect(none.costs[0]).toMatchObject({ paid: 0, profit: 0, profitPct: null });
+  });
+
   it('gives no percentage for something that cost nothing', () => {
     const p = valuePortfolio([holding('bitcoin', 1, 0)], prices, 'usd', NOW);
     expect(p.rows[0]).toMatchObject({ profit: 100, profitPct: null });

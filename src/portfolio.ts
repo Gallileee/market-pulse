@@ -130,9 +130,11 @@ export function valuePortfolio(positions: Position[], prices: Prices, display: C
     };
   });
 
-  const known = rows.filter((r) => r.value != null);
-  const total = known.length ? known.reduce((sum, r) => sum + r.value!, 0) : null;
-  if (total) for (const r of known) if (r.position.amount) r.share = (r.value! / total) * 100;
+  // What was sold is worth nothing for certain, which says nothing about the rest.
+  const known = rows.filter((r) => r.position.amount && r.value != null);
+  const allSold = rows.length > 0 && rows.every((r) => !r.position.amount);
+  const total = known.length ? known.reduce((sum, r) => sum + r.value!, 0) : allSold ? 0 : null;
+  if (total) for (const r of known) r.share = (r.value! / total) * 100;
   // The most valuable first, then what has no price, and at the end what was sold.
   const rank = (r: Row) => (r.position.amount ? (r.value ?? -1) : -2);
   rows.sort((a, b) => rank(b) - rank(a));
@@ -140,7 +142,8 @@ export function valuePortfolio(positions: Position[], prices: Prices, display: C
   const costs = [display, ...CURRENCIES.filter((c) => c !== display)].flatMap((currency): Cost[] => {
     const group = rows.filter((r) => r.position.currency === currency);
     if (!group.length) return [];
-    const priced = group.filter((r) => r.profit != null);
+    const held = group.filter((r) => r.position.amount);
+    const priced = held.filter((r) => r.profit != null);
     const pricedCost = priced.reduce((sum, r) => sum + r.position.cost, 0);
     const soldCost = group.reduce((sum, r) => sum + r.position.soldCost, 0);
     const realised = group.reduce((sum, r) => sum + r.position.realised, 0);
@@ -149,7 +152,7 @@ export function valuePortfolio(positions: Position[], prices: Prices, display: C
       {
         currency,
         paid: group.reduce((sum, r) => sum + r.position.cost, 0),
-        ...(priced.length ? profitOf(pricedValue, pricedCost) : { profit: null, profitPct: null }),
+        ...(priced.length || !held.length ? profitOf(pricedValue, pricedCost) : { profit: null, profitPct: null }),
         sales: group.reduce((sum, r) => sum + r.position.sales, 0),
         realised,
         realisedPct: soldCost > 0 ? (realised / soldCost) * 100 : null,

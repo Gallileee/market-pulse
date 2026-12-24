@@ -188,14 +188,41 @@ export function sellable(trades: Trade[], coinId: string, currency: Currency, da
     if (least != null && amount < least) least = amount;
   }
   least ??= amount;
-  return least > 0n ? fromUnits(least) : 0;
+  if (least <= 0n) return 0;
+  // The nearest number can be a hair above the exact amount; then the one below it is right.
+  const most = fromUnits(least);
+  const sale: Trade = { id: '', side: 'sell', coin: own[0].coin, amount: most, total: 0, fee: 0, currency, date };
+  return brokenBy(own, sale).length ? below(most) : most;
+}
+
+/** The next smaller number that a double can hold, for one above zero. */
+function below(n: number) {
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat64(0, n);
+  bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
+  return bits.getFloat64(0);
 }
 
 export const putTrade = (trades: Trade[], trade: Trade) =>
   trades.some((t) => t.id === trade.id) ? trades.map((t) => (t.id === trade.id ? trade : t)) : [...trades, trade];
 
-/** The sales that saving `trade` would leave with too few coins: itself, or others that are fine now. */
+/**
+ * The sales that saving `trade` would leave with too few coins: itself, or others that are fine now.
+ * More coins, or the same earlier, are never at fault: they can make a sale count that did not,
+ * and so leave a later one short, but it was one too many already.
+ */
 export function brokenBy(trades: Trade[], trade: Trade): Trade[] {
+  if (trade.side === 'buy') {
+    const old = trades.find((t) => t.id === trade.id);
+    const takesNothing =
+      !old ||
+      (old.side === 'buy' &&
+        old.coin.id === trade.coin.id &&
+        old.currency === trade.currency &&
+        old.amount <= trade.amount &&
+        (old.date ?? '') >= (trade.date ?? ''));
+    if (takesNothing) return [];
+  }
   const before = buildLedger(trades).short;
   const after = buildLedger(putTrade(trades, trade)).short;
   return inOrder(putTrade(trades, trade)).filter((t) => after.has(t.id) && (t.id === trade.id || !before.has(t.id)));

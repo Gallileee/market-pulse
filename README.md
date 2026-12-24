@@ -137,6 +137,8 @@ Limits: up to 500 transactions and 100 coins, in one browser, with no sync, so c
 deletes them unless you exported them. An import can be undone until you close the notice, change a
 transaction, or close or reload the page. Average cost is the only method (no FIFO), and moving coins
 between currencies, swaps and tax are not covered. Prices go back a year.
+A tab still open with the version from before transactions keeps saving to the old place: once the new
+version has saved something, what is added in the old tab does not appear here. Reload such a tab.
 
 ## Data
 
