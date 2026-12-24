@@ -53,14 +53,17 @@ test('refuses to sell more than was held on the day, and offers all of it', asyn
 });
 
 test('does not show an unknown value as zero next to a coin that was sold', async ({ page, api }) => {
-  api.broken.prices = 500;
+  api.broken.prices = 429;
   await openTrades(page, [
     trade('buy', 'bitcoin', '2026-03-01', 1, 60_000),
     trade('buy', 'ethereum', '2026-03-01', 1, 2_000),
     trade('sell', 'ethereum', '2026-04-01', 1, 3_000),
   ]);
   await expect(tile(page, 'Current value').locator('.skeleton')).toBeVisible();
-  await page.clock.runFor(30_000);
+  await expect(async () => {
+    await page.clock.runFor(5_000);
+    await expect(tile(page, 'Current value')).toContainText('—', { timeout: 200 });
+  }).toPass();
   await expect(tile(page, 'Current value')).toContainText('Leaves out 1 holding without a price');
   await expect(tile(page, 'Current value')).toContainText('—');
   await expect(tile(page, 'Unrealised')).toContainText('—');

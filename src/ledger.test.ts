@@ -154,7 +154,7 @@ describe('what can be sold on a day', () => {
     const eth = [99.54017068862915, 0.419049758911133, 1.436046142578125].map((a, i) => buy(`2026-01-0${i + 1}`, a, 1));
     const all = [...eth, sell('2026-03-01', 0.672807235717773, 1)];
     const most = sellable(all, 'btc', 'usd', '2026-02-01');
-    expect(most).toBeCloseTo(100.722459354400635, 10);
+    expect(most).toBeCloseTo(100.7224593544, 10);
     expect(brokenBy(all, sell('2026-02-01', most, 1))).toEqual([]);
   });
 
