@@ -7,7 +7,7 @@ test('adds a holding from the keyboard and values it @phone', async ({ page }) =
   await page.getByRole('combobox', { name: 'Coin' }).fill('bit');
   await expect(page.getByRole('option', { name: /Bitcoin/ })).toBeVisible();
   await page.keyboard.press('Enter');
-  await page.getByLabel('Amount you hold').fill('0,5');
+  await page.getByLabel('Amount you bought').fill('0,5');
   await page.getByLabel('Total you paid').fill('40 000');
   await page.keyboard.press('Enter');
 
@@ -22,8 +22,8 @@ test('adds a holding from the keyboard and values it @phone', async ({ page }) =
 
 test('explains what is wrong with the form', async ({ page }) => {
   await openPortfolio(page);
-  await page.getByLabel('Amount you hold').fill('1,234');
-  await page.getByRole('button', { name: 'Add holding' }).click();
+  await page.getByLabel('Amount you bought').fill('1,234');
+  await page.getByRole('button', { name: 'Add purchase' }).click();
   await expect(page.getByText('Pick a coin from the list.')).toBeVisible();
   await expect(page.getByText('Did you mean 1.234 or 1234?')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Coin' })).toBeFocused();
@@ -35,22 +35,22 @@ test('finds a coin outside the top list with one search request', async ({ page,
   expect(api.count('search')).toBe(0);
   await page.getByRole('option', { name: 'Search all coins for “vert”' }).click();
   await page.getByRole('option', { name: /Vertcoin/ }).click();
-  await page.getByLabel('Amount you hold').fill('1000');
+  await page.getByLabel('Amount you bought').fill('1000');
   await page.getByLabel('Total you paid').fill('0');
-  await page.getByRole('button', { name: 'Add holding' }).click();
+  await page.getByRole('button', { name: 'Add purchase' }).click();
   await expect(row(page, 'Vertcoin')).toContainText('$50.00');
   expect(api.count('search')).toBe(1);
 });
 
 test('edits a holding, removes it and takes that back', async ({ page }) => {
   await openPortfolio(page, [holding('bitcoin', 1, 50_000), holding('ethereum', 2, 9_000)]);
-  await page.getByRole('button', { name: 'Edit Ethereum' }).click();
-  await expect(page.getByLabel('Amount you hold')).toHaveValue('2');
-  await page.getByLabel('Amount you hold').fill('3');
+  await page.getByRole('button', { name: /Edit purchase of Ethereum/ }).click();
+  await expect(page.getByLabel('Amount you bought')).toHaveValue('2');
+  await page.getByLabel('Amount you bought').fill('3');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(row(page, 'Ethereum')).toContainText('$12,000.00');
 
-  await page.getByRole('button', { name: 'Remove Ethereum' }).click();
+  await page.getByRole('button', { name: /Remove purchase of Ethereum/ }).click();
   await expect(row(page, 'Ethereum')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -82,7 +82,7 @@ test('follows a change made in another tab', async ({ page, context, api }) => {
   const other = await context.newPage();
   await other.route('https://**', (route) => route.abort());
   await other.goto('./#portfolio');
-  await other.getByRole('button', { name: 'Remove Bitcoin' }).click();
+  await other.getByRole('button', { name: /Remove purchase of Bitcoin/ }).click();
   await expect(row(page, 'Bitcoin')).toHaveCount(0);
   expect(api.unexpected).toEqual([]);
 });

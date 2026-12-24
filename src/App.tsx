@@ -142,6 +142,7 @@ export default function App() {
               <div className="layout-table">
                 <MarketTable
                   coins={markets.data}
+                  updatedAt={markets.updatedAt}
                   fmt={fmt}
                   selectedId={selectedId}
                   onSelect={select}

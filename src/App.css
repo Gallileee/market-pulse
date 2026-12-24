@@ -683,6 +683,112 @@ tbody tr.selected {
   text-align: center;
 }
 
+/* ---------- comparison ---------- */
+.compare {
+  padding: 14px;
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.compare-head select {
+  height: 34px;
+  min-width: 0;
+  max-width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 12px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.compare-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.compare-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+}
+.compare-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.compare-remove:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.compare-remove svg {
+  width: 16px;
+  height: 16px;
+}
+.compare-plot {
+  height: 320px;
+}
+.compare-plot svg {
+  display: block;
+  touch-action: pan-y;
+}
+.compare-plot polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.compare-plot text {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-plot .grid {
+  stroke: var(--grid);
+}
+.compare-plot .zero {
+  stroke: var(--text-faint);
+}
+.compare-plot .cross {
+  stroke: var(--text-faint);
+  stroke-dasharray: 3 3;
+}
+.compare-plot circle {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.compare-note {
+  max-width: 75ch;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
 /* ---------- portfolio ---------- */
 .notice {
   display: flex;
@@ -736,6 +842,9 @@ tbody tr.selected {
 
 .layout.portfolio {
   grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-areas: 'table detail' 'trades detail';
+  /* The form can be taller than both tables; the rest of its height goes under the second one. */
+  grid-template-rows: auto 1fr;
 }
 .trade-form {
   display: grid;
@@ -952,13 +1061,15 @@ tbody tr.selected {
   padding: 3px 10px;
   font-size: 13px;
 }
-.stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+.layout-trades {
+  grid-area: trades;
+  min-width: 0;
 }
-.stack .table-card:focus {
+.layout.portfolio .layout-table:focus {
   outline: none;
+}
+.trades td {
+  vertical-align: middle;
 }
 .trades .chip {
   flex: none;
@@ -1296,7 +1407,8 @@ tbody tr.selected {
   }
   .layout.portfolio {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'table' 'detail';
+    grid-template-areas: 'table' 'detail' 'trades';
+    grid-template-rows: none;
   }
   .layout.portfolio.is-empty {
     grid-template-areas: 'detail' 'table';

@@ -243,95 +243,94 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
             onCancel={() => open(null)}
           />
         </div>
-        <div className="layout-table stack">
-          <section ref={list} tabIndex={-1} className="card table-card" aria-label="Holdings">
-            <div className="table-toolbar">
-              <h2>Holdings</h2>
-              <div className="toolbar-actions">
-                <button className="btn" onClick={exportFile} disabled={!trades.length}>
-                  Export
-                </button>
-                <button ref={importButton} className="btn" onClick={() => fileInput.current?.click()}>
-                  Import
-                </button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept=".json,application/json"
-                  hidden
-                  onChange={pickFile}
-                  aria-label="Portfolio file"
-                />
-              </div>
+        <section ref={list} tabIndex={-1} className="layout-table card table-card" aria-label="Holdings">
+          <div className="table-toolbar">
+            <h2>Holdings</h2>
+            <div className="toolbar-actions">
+              <button className="btn" onClick={exportFile} disabled={!trades.length}>
+                Export
+              </button>
+              <button ref={importButton} className="btn" onClick={() => fileInput.current?.click()}>
+                Import
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={pickFile}
+                aria-label="Portfolio file"
+              />
             </div>
-            {fileError && (
-              <p className="field-error file-error" role="alert">
-                {fileError}
-              </p>
-            )}
-            {trades.length === 0 ? (
-              <div className="empty">
-                <p className="empty-title">Nothing here yet</p>
-                <p>Add what you bought and sold to see what you hold, what it is worth now and what the sales made.</p>
-              </div>
-            ) : (
-              <div className="table-scroll">
-                <table className="blocks holdings">
-                  <thead>
-                    <tr>
-                      <th>Coin</th>
-                      <th className="right">Amount</th>
-                      <th className="right">Price</th>
-                      <th className="right">Value</th>
-                      <th className="right">Cost</th>
-                      <th className="right">Profit or loss</th>
-                      {hasSales && <th className="right">Realised</th>}
-                      <th className="right">Share</th>
-                      <th><span className="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <HoldingRow
-                        key={r.position.key}
-                        row={r}
-                        fmt={fmt}
-                        pending={isPending(r)}
-                        now={now}
-                        hasSales={hasSales}
-                        onSell={() => open({ selling: r.position })}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <div className="table-notes muted">
-              {unpriced > 0 && <p>A holding without a price is left out of the value, the shares and the profit, not of the cost.</p>}
-              {ledger.short.size > 0 && (
-                <p>
-                  {ledger.short.size === 1 ? 'One sale is' : `${ledger.short.size} sales are`} not counted, because you held
-                  less than that on the day. {ledger.short.size === 1 ? 'It is' : 'They are'} marked in the transactions.
-                </p>
-              )}
-              {hasSales && (
-                <p>
-                  A sale takes out coins at their average cost. Within one day, purchases count before sales. Fees are part
-                  of the cost, or come off what a sale brought in.
-                </p>
-              )}
-              {otherCurrency && (
-                <p>
-                  Value and share are in {currency.toUpperCase()}. Profit or loss is in the currency you paid in, because
-                  converting what you paid would need the exchange rate of that day.
-                </p>
-              )}
+          </div>
+          {fileError && (
+            <p className="field-error file-error" role="alert">
+              {fileError}
+            </p>
+          )}
+          {trades.length === 0 ? (
+            <div className="empty">
+              <p className="empty-title">Nothing here yet</p>
+              <p>Add what you bought and sold to see what you hold, what it is worth now and what the sales made.</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table className="blocks holdings">
+                <thead>
+                  <tr>
+                    <th>Coin</th>
+                    <th className="right">Amount</th>
+                    <th className="right">Price</th>
+                    <th className="right">Value</th>
+                    <th className="right">Cost</th>
+                    <th className="right">Profit or loss</th>
+                    {hasSales && <th className="right">Realised</th>}
+                    <th className="right">Share</th>
+                    <th><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <HoldingRow
+                      key={r.position.key}
+                      row={r}
+                      fmt={fmt}
+                      pending={isPending(r)}
+                      now={now}
+                      hasSales={hasSales}
+                      onSell={() => open({ selling: r.position })}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="table-notes muted">
+            {unpriced > 0 && <p>A holding without a price is left out of the value, the shares and the profit, not of the cost.</p>}
+            {ledger.short.size > 0 && (
               <p>
-                Your transactions stay in this browser; only the names of the coins are sent to CoinGecko to get their prices.
-                Export saves them as a file, for a backup or another browser. This is a record of what you typed in, not investment or tax advice.
+                {ledger.short.size === 1 ? 'One sale is' : `${ledger.short.size} sales are`} not counted, because you held
+                less than that on the day. {ledger.short.size === 1 ? 'It is' : 'They are'} marked in the transactions.
               </p>
-            </div>
-          </section>
+            )}
+            {hasSales && (
+              <p>
+                A sale takes out coins at their average cost. Within one day, purchases count before sales. Fees are part
+                of the cost, or come off what a sale brought in.
+              </p>
+            )}
+            {otherCurrency && (
+              <p>
+                Value and share are in {currency.toUpperCase()}. Profit or loss is in the currency you paid in, because
+                converting what you paid would need the exchange rate of that day.
+              </p>
+            )}
+            <p>
+              Your transactions stay in this browser; only the names of the coins are sent to CoinGecko to get their prices.
+              Export saves them as a file, for a backup or another browser. This is a record of what you typed in, not investment or tax advice.
+            </p>
+          </div>
+        </section>
           {trades.length > 0 && (
             <TradeList
               trades={trades}
@@ -342,7 +341,6 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
               onRemove={remove}
             />
           )}
-        </div>
       </div>
       {incoming && (
         <ImportDialog

@@ -20,7 +20,7 @@ export function TradeList({ trades, ledger, formatters, editingId, onEdit, onRem
   const newestFirst = useMemo(() => inOrder(trades).toReversed(), [trades]);
 
   return (
-    <section className="card table-card" aria-labelledby="trades-title">
+    <section className="layout-trades card table-card" aria-labelledby="trades-title">
       <div className="table-toolbar">
         <h2 id="trades-title">Transactions</h2>
         <span className="muted num">{trades.length}</span>

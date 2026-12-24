@@ -169,7 +169,7 @@ export function TradeForm({ coins, currency, start, trades, now, onSave, onCance
           {...describe('amount', most == null ? undefined : 'trade-amount-hint')}
         />
         <FieldError field="amount" text={errors.amount} />
-        {most != null && !errors.amount && (
+        {most != null && (most > 0 || !errors.amount) && (
           <p id="trade-amount-hint" className="field-hint">
             {most > 0 ? (
               <>

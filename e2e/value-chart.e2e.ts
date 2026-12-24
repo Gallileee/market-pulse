@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test';
 import { expect, expectNoSidewaysScroll, holding, openPortfolio, test } from './fixtures.ts';
 
-const section = (page: Page) => page.getByRole('region', { name: 'Today’s holdings at past prices' });
+const section = (page: Page) => page.getByRole('region', { name: 'Value over time' });
 const chart = (page: Page, name: string | RegExp) => section(page).getByRole('img', { name });
 
 test('draws the value of today’s amounts from one request per coin @phone', async ({ page, api }) => {
   await openPortfolio(page, [holding('bitcoin', 1, 50_000), holding('ethereum', 2, 9_000)]);
-  await expect(section(page)).toContainText('it is not the history of your portfolio');
+  await expect(section(page)).toContainText('2 purchases have no date and count as held all along.');
   // The stand-in's prices rise evenly by a quarter over 365 days.
-  await expect(chart(page, "Value of today's holdings, +5.19% over 3 months")).toBeVisible();
+  await expect(chart(page, "Value of the portfolio, +5.19% over 3 months")).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.getByRole('radio', { name: '1 year' }).click();
   await expect(chart(page, /\+24\.91% over 1 year/)).toBeVisible();

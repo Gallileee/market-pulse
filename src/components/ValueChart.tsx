@@ -20,6 +20,7 @@ const withDays = (coins: CoinDay[]) => listed(coins.map((c) => `${c.name} (${day
 
 /** With more days than this the words would run into each other, so only the dots stay. */
 const MAX_LABELS = 6;
+const MAX_LABELS_NARROW = 2;
 const labelOf = ({ bought, sold }: TradeMark) =>
   [bought.length && `Bought ${listed(bought)}`, sold.length && `Sold ${listed(sold)}`].filter(Boolean).join(', ');
 
@@ -62,12 +63,13 @@ export function ValueChart({ ledger, byValue, undated, prices, ready: readyNow, 
   );
   const { points, since, joined, ended, marks, gain } = history;
   const chart = useMemo(() => ({ prices: points, volumes: [] }), [points]);
+  const labels = matchMedia('(max-width: 760px)').matches ? MAX_LABELS_NARROW : MAX_LABELS;
   const markers = useMemo(
     () => [
       ...joined.map((c) => ({ time: c.time, text: `+ ${c.symbol.toUpperCase() || c.name}` })),
-      ...marks.map((m) => ({ time: m.time, text: marks.length <= MAX_LABELS ? labelOf(m) : '' })),
+      ...marks.map((m) => ({ time: m.time, text: marks.length <= labels ? labelOf(m) : '' })),
     ],
-    [joined, marks],
+    [joined, marks, labels],
   );
 
   const nameOf = (id: string) => ledger.counted.find((t) => t.coin.id === id)!.coin.name;

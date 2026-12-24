@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 5231;
+const PORT = Number(process.env.E2E_PORT ?? 5231);
 const url = `http://localhost:${PORT}/market-pulse/`;
 
 // The tests run against the production build, served from the same path as on GitHub Pages.
