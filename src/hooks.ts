@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchPrices, type Currency, type Loaded, type Prices } from './api';
 import { loadHistories, type Histories } from './history';
 import type { Trade } from './ledger';
@@ -108,7 +108,8 @@ export function useTheme() {
     if (current === 'light' || current === 'dark') return current;
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
-  useEffect(() => {
+  // Before any other effect: the charts read the colours of the page in theirs, which would run first.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem('mp:theme', theme);

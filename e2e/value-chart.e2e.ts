@@ -150,3 +150,19 @@ test('has a scale also for a portfolio worth a fraction of a cent', async ({ pag
     });
   await expect.poll(labels).toBeGreaterThanOrEqual(3);
 });
+
+test('the chart changes its colours together with the page', async ({ page }) => {
+  await openPortfolio(page, [holding('bitcoin', 1, 50_000)]);
+  await expect(chart(page, /over 3 months/)).toBeVisible();
+  // The top left corner of the plot has nothing drawn on it.
+  const background = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('.chart-canvas tr:first-child td:nth-child(2) canvas')!;
+      return [...canvas.getContext('2d')!.getImageData(2, 2, 1, 1).data.slice(0, 3)];
+    });
+  await expect.poll(background).toEqual([255, 255, 255]);
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await expect.poll(background).toEqual([18, 22, 29]);
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await expect.poll(background).toEqual([255, 255, 255]);
+});
