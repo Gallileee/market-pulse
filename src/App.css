@@ -327,6 +327,8 @@
 .layout-table {
   grid-area: table;
   min-width: 0;
+  /* The columns depend on the room beside the detail, not on the window. */
+  container: table / inline-size;
 }
 .layout-detail {
   grid-area: detail;
@@ -1246,12 +1248,23 @@ tbody tr.selected {
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 1399px) {
+@container table (max-width: 1120px) {
   .hide-lg {
     display: none;
   }
 }
-@media (max-width: 1099px) {
+@container table (max-width: 960px) {
+  th,
+  td {
+    padding-inline: 9px;
+  }
+}
+@container table (max-width: 920px) {
+  .hide-md {
+    display: none;
+  }
+}
+@media (max-width: 1239px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'detail' 'table';
@@ -1266,9 +1279,6 @@ tbody tr.selected {
 @media (max-width: 760px) {
   .app {
     padding: 0 16px 24px;
-  }
-  .hide-md {
-    display: none;
   }
   .live-label {
     display: none;

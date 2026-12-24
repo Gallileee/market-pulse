@@ -102,3 +102,18 @@ test('without any data the page says so instead of connecting forever', async ({
   await expect(page.locator('.live-label')).toHaveText('No data yet');
   await expect(page.getByRole('alert')).toContainText('500');
 });
+
+test('every column of the table is in sight on common screens', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByRole('row', { name: /Bitcoin/ })).toBeVisible();
+  // As long as they come in the real top 50.
+  await page.locator('.col-name').last().evaluate((cell) => {
+    cell.querySelector('.coin-name')!.textContent = 'Figure Heloc';
+    cell.querySelector('.coin-symbol')!.textContent = 'FIGR_HELOC';
+  });
+  for (const width of [1920, 1536, 1440, 1366, 1280, 1240, 1200, 1100, 1024, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    const hidden = await page.locator('.table-scroll').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(hidden, `px out of sight at ${width}`).toBe(0);
+  }
+});

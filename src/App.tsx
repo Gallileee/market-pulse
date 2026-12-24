@@ -52,7 +52,7 @@ export default function App() {
   const select = useCallback((id: string) => {
     setSelectedId(id);
     // On narrow screens the detail panel sits above the table; bring it into view.
-    if (matchMedia('(max-width: 1099px)').matches) {
+    if (matchMedia('(max-width: 1239px)').matches) {
       document.getElementById('detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, []);
