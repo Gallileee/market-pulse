@@ -3,8 +3,8 @@
 [![status](https://img.shields.io/endpoint?url=https%3A%2F%2Fgallileee.github.io%2Fpulsewatch%2Fbadge%2Fmarket-pulse.json)](https://gallileee.github.io/pulsewatch/)
 
 A live crypto market dashboard: the top 50 coins with prices, 1h / 24h / 7d moves and
-7-day sparklines, a detailed price chart with volume, market-wide stats, a personal watchlist and a
-portfolio that shows what your coins are worth now against what you paid.
+7-day sparklines, a detailed price chart with volume, a comparison of coins on one scale, market-wide
+stats, a personal watchlist and a portfolio that works out your profit from what you bought and sold.
 Built with React, TypeScript and Vite on top of the free CoinGecko API, so it runs with no keys
 and no backend.
 
@@ -12,7 +12,7 @@ and no backend.
 [Pulsewatch](https://github.com/Gallileee/pulsewatch), on the
 [status page](https://gallileee.github.io/pulsewatch/); the badge above follows it.
 
-![The portfolio with example holdings: value, profit or loss and share of each coin](docs/portfolio.png)
+![The portfolio with example transactions: realised and unrealised profit, and the value over time with each purchase and sale marked](docs/portfolio.png)
 
 ## What's in it
 
@@ -20,17 +20,20 @@ and no backend.
   dominance as a stacked bar, and market breadth (how many of the top 50 are up vs. down).
 - **Market table**: sortable by any column, searchable (press `/` to jump to search), with a
   starred watchlist kept in `localStorage`. Prices flash green or red when a refresh moves them.
+- **Compare**: up to five of the top 50 coins on one chart, by their change over the week. The legend
+  follows the pointer or the arrow keys.
 - **Coin detail**: an interactive area chart with volume bars (24H / 7D / 1M / 3M / 1Y), a
   crosshair legend showing the price and time under the cursor, the 24 h low–high range with
   the current price marked, and key stats (market cap, volume, all-time high, supply).
-- **Portfolio** (`#portfolio`): enter how much of a coin you hold and what you paid in total, and
-  see its current value, profit or loss and share. Any coin CoinGecko lists works, not just the
-  top 50. Holdings can be edited and removed (with undo), and stay in your browser's `localStorage`.
-- **Today's holdings at past prices**: a chart of what the amounts you hold now would have been worth
-  over 1 month, 3 months or a year, in the currency chosen at the top.
-- **Export and import**: the portfolio as a readable JSON file ([format](docs/portfolio-file.md)), for a
-  backup or another browser. Before an import changes anything, a dialog shows what adding or
-  replacing would do to each entry and names the ones it can't read. It can be undone.
+- **Portfolio** (`#portfolio`): record purchases and sales with their day and fee, and see what you hold,
+  what it cost, its value and share, the profit or loss on it, and what each sale made. Any coin CoinGecko
+  lists works, not just the top 50. Everything can be edited and removed (with undo), and stays in your
+  browser's `localStorage`.
+- **Value over time**: what the portfolio was worth on each day of 1 month, 3 months or a year, with the
+  purchases and sales marked. Money put in or taken out is kept apart from the profit or loss.
+- **Export and import**: the transactions as a readable JSON file ([format](docs/portfolio-file.md)), for a
+  backup or another browser. Files of the first version still work. Before an import changes anything, a
+  dialog shows what adding or replacing would do to each entry and names the ones it can't read. It can be undone.
 - **USD / EUR / CZK** switch, **light and dark theme** (follows the system, remembers your choice,
   no flash on load), and a layout that works from a phone up to a wide monitor.
 - **Live data** refreshed every minute while the tab is visible, with an "updated Xs ago"
@@ -54,7 +57,7 @@ npm run typecheck
 npm run test:e2e   # browser tests (Playwright)
 ```
 
-The browser tests build the site, serve it on port 5231 and walk through both views at desktop and
+The browser tests build the site, serve it on port 5231 (or `E2E_PORT`) and walk through both views at desktop and
 phone size. CoinGecko is replaced by a stand-in (`e2e/fixtures.ts`), so they need no network and can
 make it fail or run out of requests on purpose. Locally they use the installed Microsoft Edge; with
 `CI=1` they use Playwright's Chromium (`npx playwright install chromium`).
@@ -67,14 +70,16 @@ Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 |---|---|
 | `src/api.ts` | Typed CoinGecko client with a small in-memory cache, so switching coins, ranges and currencies doesn't burn the free rate limit. Every answer carries the time it arrived, and the error if it stands in for a failed request. |
 | `src/hooks.ts` | `useAsync` (loading / error / auto-refresh, drops stale data when the currency changes), `useLocalStorage`, `useTheme`, `useFlash`. |
-| `src/portfolio.ts` | The portfolio's logic without React: reading typed numbers, valuing holdings, loading and saving them. |
-| `src/history.ts` | Loads the held coins' daily prices within the rate limit, keeps them for the day, and adds them up. |
+| `src/ledger.ts` | From purchases and sales to positions: average cost, fees, realised profit, and what was held on each day. |
+| `src/portfolio.ts` | Reading typed numbers, valuing positions at current prices, loading and saving the transactions. |
+| `src/history.ts` | Loads the coins' daily prices within the rate limit, keeps them for the day, and works out the value over time. |
+| `src/compare.ts` | Puts several coins on one scale, the change in percent. |
 | `src/portfolioFile.ts` | The export format: writing it, checking a file that may be anything, and planning a merge or replacement. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
 | `src/components/PriceChart.tsx` | The chart of both views, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. |
 | `src/components/Sparkline.tsx` | A dependency-free SVG sparkline for the table. |
-| `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx` | The three main parts of the markets view. |
-| `src/components/Portfolio.tsx`, `HoldingForm.tsx`, `CoinPicker.tsx`, `ImportDialog.tsx`, `ValueChart.tsx` | The portfolio view, its form, the coin search (a keyboard-operable combobox), the preview of an import, and the value over time. |
+| `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx`, `Compare.tsx` | The parts of the markets view. |
+| `src/components/Portfolio.tsx`, `TradeForm.tsx`, `TradeList.tsx`, `CoinPicker.tsx`, `ImportDialog.tsx`, `ValueChart.tsx` | The portfolio view, its form, the list of transactions, the coin search (a keyboard-operable combobox), the preview of an import, and the value over time. |
 
 Some details worth pointing out:
 
@@ -86,36 +91,52 @@ Some details worth pointing out:
 
 ## How the portfolio counts
 
+- **Average cost.** The cost of a purchase includes its fee. A sale takes out the same share of the cost as
+  of the coins, and what it brought in, less the fee and that cost, is the realised profit. Example: 1 BTC for
+  $60,000 and a $100 fee costs $60,100. Selling 0.4 for $36,000 with a $40 fee makes
+  36,000 − 40 − 24,040 = $11,920.
+- **Days, not times.** Within one day, purchases count before sales. A purchase without a day counts as the oldest.
+- **You can't sell what you didn't have.** The form refuses a sale of more than was held on its day, and a
+  change that would leave a later sale short. If a purchase is removed afterwards, or a file has such a sale,
+  the sale stays in the list, marked, and doesn't count.
+- **Exact sums.** Amounts and money are added up as whole numbers of tiny units (`BigInt`), so after buying
+  0.1 and 0.2 and selling 0.3 nothing is left.
 - **No exchange rates.** CoinGecko prices every held coin in USD, EUR and CZK in one request. Value
   and share use the currency chosen at the top. Profit or loss stays in the currency you paid in,
   with a separate total for each, because converting the cost would need the rate of the purchase day.
+  For the same reason a sale is set against purchases in its own currency only.
 - **Missing and old prices are shown as such.** A coin without a price is left out of the value and
   profit, and the page says so. A price older than 10 minutes carries its time or date: CoinGecko
   still returns months-old prices for some coins that have stopped trading.
 - **Numbers** can be typed as `0.5`, `0,5`, `1 234,50` or `1,234.50`. `1,234` is refused with a
   question, since it can mean 1.234 or 1234.
-- **Damaged saved data** doesn't break the page: readable holdings are kept and the original text is
+- **Data from the first version** is taken over: each holding becomes a purchase without a day, which you can
+  fill in. The original stays under `mp:portfolio`; the new data is under `mp:portfolio:v2`.
+- **Damaged saved data** doesn't break the page: readable transactions are kept and the original text is
   copied to `mp:portfolio:unreadable`.
 
-### The chart of past value
+### The value over time
 
-- **It is not the history of your portfolio.** It multiplies the amounts you hold today by each day's
-  price at 00:00 UTC. The app doesn't know when you bought or sold, and the chart says so.
+- **What was held on each day.** Each point is the amount held at 00:00 UTC times the price at that moment;
+  the last one is now. A purchase therefore shows from the midnight after it. Purchases without a day count as
+  held all along, and the page says how many there are.
+- **Profit apart from deposits.** With purchases or sales along the line, the page gives the change in value
+  less the money put in (fees included), as a sum. It gives none if one of them was in another currency. Without
+  any, it gives the change in percent.
 - **Few requests.** One request per coin and currency covers a year, so changing the period costs
   nothing. The answer is kept until midnight UTC, in the tab's `sessionStorage`. Coins load one after
-  another, the most valuable first, at most three a minute, because the free API allows only about
+  another, the most valuable first and sold ones last, at most three a minute, because the free API allows only about
   five in all. So four to six coins take a minute, and after ten the page waits for a click.
 - **Partial data is named.** A coin whose history failed to load or doesn't exist is listed as left
   out. At a rate limit the loading rests once, then stops and keeps what has arrived.
-- **Young coins.** A coin whose prices begin inside the period is marked where it joins the line, and no
+- **Young coins.** A coin held before its prices begin is marked where it joins the line, and no
   change in percent is shown, because the step isn't a gain. If a coin's prices end early, the last one
   is carried on and the page says since when.
 
-Limits: up to 100 holdings, in one browser, with no sync, so clearing the site's data deletes them
-unless you exported them. An import can be undone until you close the notice, change a holding,
-or close or reload the page. Every purchase is its own row; sales, fees and tax are not tracked.
-
-Next: dated purchases and sales, which would allow a chart of what the portfolio was really worth.
+Limits: up to 500 transactions and 100 coins, in one browser, with no sync, so clearing the site's data
+deletes them unless you exported them. An import can be undone until you close the notice, change a
+transaction, or close or reload the page. Average cost is the only method (no FIFO), and moving coins
+between currencies, swaps and tax are not covered. Prices go back a year.
 
 ## Data
 

@@ -119,6 +119,11 @@ describe('valueOverTime with dated transactions', () => {
     expect(result).toMatchObject({ since: seconds(TODAY - 11), joined: [], gain: { value: 0, added: 100 } });
   });
 
+  it('is exact about a purchase on the first day of the period', () => {
+    expect(value([buy('a', 30, 1, 90)], a).points[0]).toEqual({ time: seconds(TODAY - 29), value: 100 });
+    expect(value([holding('a', 1), buy('a', 30, 1, 90)], a).gain).toEqual({ value: 10, added: 90 });
+  });
+
   it('counts a transaction of today in the last point only', () => {
     const result = value([buy('a', 40, 1, 90), sell('a', 0, 1, 130)], a, { a: quote(130) });
     expect([at(result, 0), result.points.at(-1)!.value]).toEqual([100, 0]);
