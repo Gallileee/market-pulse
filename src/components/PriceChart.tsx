@@ -9,7 +9,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { History } from '../api';
-import { axisStep, type Formatters } from '../format';
+import { axisStep, type Formatters, type Trend } from '../format';
 import type { Theme } from '../hooks';
 
 interface Props {
@@ -19,6 +19,8 @@ interface Props {
   intraday: boolean;
   /** What the change is measured over, like "over 7 days". */
   period: string;
+  /** Said instead of the change in percent, when money came in or went out along the line. */
+  change?: { text: string; tone: Trend; after: string };
   label?: string;
   /** Said instead of the change, when that would mislead. */
   note?: string;
@@ -39,6 +41,7 @@ export function PriceChart({
   fmt,
   intraday,
   period,
+  change: ownChange,
   label = 'Price chart',
   note,
   markers,
@@ -52,7 +55,7 @@ export function PriceChart({
 
   const first = history.prices[0]?.value;
   const last = history.prices[history.prices.length - 1]?.value;
-  const tone = note ? 'accent' : last >= first ? 'up' : 'down';
+  const tone = note || ownChange ? 'accent' : last >= first ? 'up' : 'down';
   const hasVolume = history.volumes.length > 0;
 
   // Create the chart once; the effects below only update it.
@@ -151,12 +154,12 @@ export function PriceChart({
           <span className="muted">{note}</span>
         ) : (
           <>
-            <span className={`pill ${tone}`}>{fmt.pct(change)}</span>
-            <span className="muted">{period}</span>
+            <span className={`pill ${ownChange?.tone ?? tone}`}>{ownChange?.text ?? fmt.pct(change)}</span>
+            <span className="muted">{ownChange?.after ?? period}</span>
           </>
         )}
       </div>
-      <div ref={host} className="chart-canvas" role="img" aria-label={note ? `${label}. ${note}` : `${label}, ${fmt.pct(change)} ${period}`} />
+      <div ref={host} className="chart-canvas" role="img" aria-label={note ? `${label}. ${note}` : `${label}, ${ownChange ? `${ownChange.text} ${ownChange.after}` : `${fmt.pct(change)} ${period}`}`} />
     </div>
   );
 }

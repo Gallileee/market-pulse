@@ -63,6 +63,10 @@ export function makeFormatters(currency: Currency): Formatters {
   };
 }
 
+/** A day written YYYY-MM-DD, for people. */
+export const showDate = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+
 /** How long ago something happened, in the largest unit that is still informative. */
 export function formatAge(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000));

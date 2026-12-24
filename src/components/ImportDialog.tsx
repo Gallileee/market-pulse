@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatAmount, type Formatters } from '../format';
+import { formatAmount, showDate, type Formatters } from '../format';
 import type { Currency } from '../api';
-import { MAX_HOLDINGS, type Holding } from '../portfolio';
+import type { Trade } from '../ledger';
 import { planImport, type Effect, type ImportPlan, type Mode, type PortfolioFile } from '../portfolioFile';
 
 const EFFECTS: Record<Effect, string> = { added: 'Added', same: 'Already here', kept: 'Differs, yours stays' };
@@ -12,7 +12,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 interface Props {
   name: string;
   file: PortfolioFile;
-  current: Holding[];
+  current: Trade[];
   formatters: Record<Currency, Formatters>;
   onImport: (plan: ImportPlan, mode: Mode) => void;
   onClose: () => void;
@@ -24,14 +24,14 @@ export function ImportDialog({ name, file, current, formatters, onImport, onClos
   const [mode, setMode] = useState<Mode>('merge');
   const plans = useMemo(
     () => ({
-      merge: planImport(current, file.holdings, 'merge'),
-      replace: planImport(current, file.holdings, 'replace'),
+      merge: planImport(current, file.trades, 'merge'),
+      replace: planImport(current, file.trades, 'replace'),
     }),
     [current, file],
   );
   const plan = plans[mode];
   const { merge, replace } = plans;
-  const blocked = plan.tooMany || (mode === 'merge' && !plan.added);
+  const blocked = plan.over != null || (mode === 'merge' && !plan.added);
 
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal();
@@ -43,8 +43,8 @@ export function ImportDialog({ name, file, current, formatters, onImport, onClos
     onClose();
   };
 
-  const already = file.holdings.length - merge.added;
-  const total = count(file.holdings.length, 'holding');
+  const already = file.trades.length - merge.added;
+  const total = count(file.trades.length, 'transaction');
 
   return (
     <dialog
@@ -103,7 +103,7 @@ export function ImportDialog({ name, file, current, formatters, onImport, onClos
               <span>
                 <strong>Replace my portfolio</strong>
                 <span className="muted">
-                  Removes your {count(current.length, 'holding')} and puts {file.holdings.length} from the file in
+                  Removes your {count(current.length, 'transaction')} and puts {file.trades.length} from the file in
                   their place.
                   {replace.lost > 0 && ` ${replace.lost} of yours ${replace.lost === 1 ? 'is' : 'are'} not in the file or ${replace.lost === 1 ? 'has' : 'have'} other numbers there.`}
                 </span>
@@ -112,23 +112,33 @@ export function ImportDialog({ name, file, current, formatters, onImport, onClos
           </fieldset>
         )}
 
-        <div className="dialog-list" role="region" aria-label="Holdings in the file" tabIndex={0}>
+        <div className="dialog-list" role="region" aria-label="Transactions in the file" tabIndex={0}>
           <ul>
-            {plan.entries.map(({ holding: h, effect }) => (
-              <li key={h.id} className={effect === 'added' ? undefined : 'muted'}>
-                <span className="dialog-coin">{h.coin.name}</span>
+            {plan.entries.map(({ trade: t, effect }) => (
+              <li key={t.id} className={effect === 'added' ? undefined : 'muted'}>
+                <span className="dialog-coin">{t.coin.name}</span>
                 <span className="num">
-                  {formatAmount(h.amount)} {h.coin.symbol.toUpperCase()} for {formatters[h.currency].money(h.paid)}
+                  {t.side === 'buy' ? 'Bought' : 'Sold'} {formatAmount(t.amount)} {t.coin.symbol.toUpperCase()} for {formatters[t.currency].money(t.total)}
                 </span>
-                {mode === 'merge' && current.length > 0 && <span className="dialog-effect">{EFFECTS[effect]}</span>}
+                <span className="dialog-effect">
+                  {t.date ? showDate(t.date) : 'No date'}
+                  {t.fee > 0 && `, fee ${formatters[t.currency].money(t.fee)}`}
+                  {mode === 'merge' && current.length > 0 && `. ${EFFECTS[effect]}`}
+                </span>
               </li>
             ))}
           </ul>
         </div>
 
-        {plan.tooMany && (
+        {plan.short > 0 && !blocked && (
+          <p className="dialog-problems">
+            {count(plan.short, 'sale')} would not be counted, because less than that was held on the day. You can correct{' '}
+            {plan.short === 1 ? 'it' : 'them'} afterwards.
+          </p>
+        )}
+        {plan.over && (
           <p className="field-error" role="alert">
-            Together that would be {plan.result.length} holdings, and a portfolio takes up to {MAX_HOLDINGS}.
+            {plan.over}
           </p>
         )}
         <div className="form-actions">
@@ -136,7 +146,7 @@ export function ImportDialog({ name, file, current, formatters, onImport, onClos
             {mode === 'replace'
               ? `Replace with ${total}`
               : plan.added
-                ? `Add ${count(plan.added, 'holding')}`
+                ? `Add ${count(plan.added, 'transaction')}`
                 : 'Nothing to add'}
           </button>
           <button type="button" className="btn" onClick={close}>

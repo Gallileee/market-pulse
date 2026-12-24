@@ -711,9 +711,6 @@ tbody tr.selected {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.layout.portfolio .layout-table:focus {
-  outline: none;
-}
 .tiles-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -740,12 +737,12 @@ tbody tr.selected {
 .layout.portfolio {
   grid-template-columns: minmax(0, 1fr) 320px;
 }
-.holding-form {
+.trade-form {
   display: grid;
   gap: 14px;
   padding: 18px;
 }
-.holding-form h2 {
+.trade-form h2 {
   margin: 0;
   font-size: 16px;
   letter-spacing: -0.01em;
@@ -849,7 +846,7 @@ tbody tr.selected {
   border-radius: 50%;
 }
 .picker-list .coin-symbol,
-.holdings .coin-symbol {
+.blocks .coin-symbol {
   color: var(--text-muted);
 }
 .picker-name {
@@ -884,14 +881,14 @@ tbody tr.selected {
   font-weight: 700;
 }
 
-.holdings tbody tr,
-.holdings .coin {
+.blocks tbody tr,
+.blocks .coin {
   cursor: default;
 }
-.holdings td {
+.blocks td {
   vertical-align: top;
 }
-.holdings .strong {
+.blocks .strong {
   font-weight: 600;
 }
 .cell-sub,
@@ -933,6 +930,52 @@ tbody tr.selected {
 }
 .table-notes p + p {
   margin-top: 6px;
+}
+
+.segmented.wide {
+  display: flex;
+}
+.segmented.wide button {
+  flex: 1;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.btn.small {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.stack .table-card:focus {
+  outline: none;
+}
+.trades .chip {
+  flex: none;
+  margin: 0;
+  min-width: 56px;
+  text-align: center;
+}
+.cell-warning {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  white-space: normal;
+  color: var(--down);
+}
+.table-more {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
 }
 
 /* ---------- value over time ---------- */
@@ -1183,58 +1226,62 @@ tbody tr.selected {
     padding: 8px 11px;
     text-align: center;
   }
-  .holding-form input,
-  .holding-form select {
+  .trade-form input,
+  .trade-form select {
     height: 44px;
     font-size: 16px; /* smaller makes iOS zoom in */
   }
 }
 /* Where the table would not fit, every holding becomes a block of labelled figures. */
 @media (max-width: 900px) {
-  .holdings,
-  .holdings tbody {
+  .blocks,
+  .blocks tbody {
     display: block;
   }
-  .holdings thead {
+  .blocks thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .holdings tbody tr {
+  .blocks tbody tr {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px 16px;
     padding: 14px;
   }
-  .holdings td {
+  .blocks td {
     min-width: 0;
     padding: 0;
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .holdings td[data-label]::before {
+  .blocks td[data-label]::before {
     content: attr(data-label);
     display: block;
     font-size: 12px;
     font-weight: 400;
     color: var(--text-muted);
   }
-  .holdings .cell-coin {
+  .blocks .cell-gap,
+  .trades td:empty {
+    display: none;
+  }
+  .blocks .cell-coin {
     align-self: center;
   }
-  .holdings .coin-name {
+  .blocks .coin-name {
     max-width: none;
     white-space: normal;
   }
-  .holdings .cell-actions {
+  .blocks .cell-actions {
     grid-row: 1;
     grid-column: 2;
     text-align: right;
   }
-  .holdings .icon-btn {
+  .blocks .icon-btn {
     width: 40px;
     height: 40px;
   }

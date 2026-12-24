@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPrices, type Currency, type Loaded, type Prices } from './api';
 import { loadHistories, type Histories } from './history';
-import { loadHoldings, mergePrices, saveHoldings, STORAGE_KEY, type Holding } from './portfolio';
+import type { Trade } from './ledger';
+import { loadTrades, mergePrices, OLD_STORAGE_KEY, saveTrades, STORAGE_KEY } from './portfolio';
 
 export interface AsyncState<T> {
   data?: T;
@@ -146,42 +147,42 @@ export function useNow(ms = 1000) {
 /** An offer to take the last removal or import back. */
 export interface Undo {
   text: string;
-  revert: (holdings: Holding[]) => Holding[];
+  revert: (trades: Trade[]) => Trade[];
   /** Set when `revert` is right only for exactly this list, not for one changed since. */
-  onlyFor?: Holding[];
+  onlyFor?: Trade[];
 }
 
 export interface PortfolioStore {
-  holdings: Holding[];
+  trades: Trade[];
   /** Part of the saved data could not be read. */
   problem: boolean;
   /** The last change was written to the browser's storage. */
   saved: boolean;
-  change: (edit: (holdings: Holding[]) => Holding[]) => void;
+  change: (edit: (trades: Trade[]) => Trade[]) => void;
   /** Kept here, so that it outlasts a visit to the other view. */
   undo: Undo | null;
   offerUndo: (undo: Undo | null) => void;
 }
 
-/** The holdings, saved on every change and kept in step with other open tabs. */
+/** The transactions, saved on every change and kept in step with other open tabs. */
 export function usePortfolio(): PortfolioStore {
-  const [state, setState] = useState(() => ({ ...loadHoldings(localStorage), saved: true }));
+  const [state, setState] = useState(() => ({ ...loadTrades(localStorage), saved: true }));
   const [undo, offerUndo] = useState<Undo | null>(null);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       // A null key means the whole storage was cleared.
-      if (e.key === STORAGE_KEY || e.key === null) setState({ ...loadHoldings(localStorage), saved: true });
+      if (e.key === STORAGE_KEY || e.key === OLD_STORAGE_KEY || e.key === null) setState({ ...loadTrades(localStorage), saved: true });
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const change = (edit: (holdings: Holding[]) => Holding[]) => {
-    const holdings = edit(state.holdings);
-    setState({ ...state, holdings, saved: saveHoldings(holdings, localStorage) });
+  const change = (edit: (trades: Trade[]) => Trade[]) => {
+    const trades = edit(state.trades);
+    setState({ ...state, trades, saved: saveTrades(trades, localStorage) });
   };
-  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.holdings) ? undo : null, offerUndo };
+  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.trades) ? undo : null, offerUndo };
 }
 
 /** Prices of the given coins; ones already known stay, with their age, while others are loading or failing. */

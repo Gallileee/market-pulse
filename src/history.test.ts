@@ -1,27 +1,39 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Currency, Prices } from './api';
-import { DAY_MS, toDaily, valueOverTime, type DayPrice, type Histories } from './history';
-import type { Holding } from './portfolio';
+import { DAY_MS, heldWithin, toDaily, valueOverTime, type DayPrice, type Histories } from './history';
+import { buildLedger, type Trade } from './ledger';
 
 const TODAY = 20_000;
 const NOW = TODAY * DAY_MS + DAY_MS / 2;
 const seconds = (day: number) => (day * DAY_MS) / 1000;
 
-const holding = (coin: string, amount: number, currency: Currency = 'usd'): Holding => ({
-  id: coin + amount,
+const holding = (coin: string, amount: number, currency: Currency = 'usd'): Trade => ({
+  id: `${coin}${amount}${currency}`,
+  side: 'buy',
   coin: { id: coin, name: coin.toUpperCase(), symbol: coin, image: '' },
   amount,
-  paid: 1,
+  total: 1,
+  fee: 0,
   currency,
+  date: null,
 });
+const daysAgo = (n: number) => new Date((TODAY - n) * DAY_MS).toISOString().slice(0, 10);
+let id = 0;
+const buy = (coin: string, ago: number, amount: number, total: number, more: Partial<Trade> = {}): Trade => ({
+  ...holding(coin, amount),
+  id: `t${++id}`,
+  total,
+  date: daysAgo(ago),
+  ...more,
+});
+const sell = (...[coin, ago, amount, total, more]: Parameters<typeof buy>) => buy(coin, ago, amount, total, { side: 'sell', ...more });
 /** The same price every day, from `first` to `last` days ago. */
 const flat = (price: number, first: number, last = 0): DayPrice[] =>
   Array.from({ length: first - last + 1 }, (_, i) => [TODAY - first + i, price]);
 const quote = (usd: number) => ({ usd, eur: usd / 2, czk: usd * 20, at: NOW });
-const value = (holdings: Holding[], histories: Histories, quotes: Prices = {}, days = 30) =>
-  valueOverTime(holdings, histories, quotes, 'usd', days, NOW);
-const at = (result: ReturnType<typeof value>, daysAgo: number) =>
-  result.points.find((p) => p.time === seconds(TODAY - daysAgo))?.value;
+const value = (trades: Trade[], histories: Histories, quotes: Prices = {}, days = 30) =>
+  valueOverTime(buildLedger(trades), histories, quotes, 'usd', days, NOW);
+const at = (result: ReturnType<typeof value>, ago: number) => result.points.find((p) => p.time === seconds(TODAY - ago))?.value;
 
 describe('toDaily', () => {
   it('takes the first sample of each UTC day and skips unusable ones', () => {
@@ -37,7 +49,7 @@ describe('toDaily', () => {
 });
 
 describe('valueOverTime', () => {
-  it('multiplies past prices by the amounts of today and ends with the current value', () => {
+  it('multiplies past prices by the amounts of purchases without a date and ends with the current value', () => {
     const result = value([holding('a', 2), holding('a', 1), holding('b', 10)], { a: flat(100, 364), b: flat(1, 364) }, { a: quote(120), b: quote(2) });
     expect(result.points).toHaveLength(32);
     expect(result.points[0]).toEqual({ time: seconds(TODAY - 30), value: 310 });
@@ -81,6 +93,70 @@ describe('valueOverTime', () => {
   it('leaves out coins without a history, and has nothing to draw without any', () => {
     expect(at(value([holding('a', 1), holding('x', 1), holding('y', 1)], { a: flat(1, 40), x: [] }), 5)).toBe(1);
     expect(value([holding('constructor', 1)], {}).points).toEqual([]);
+  });
+});
+
+describe('valueOverTime with dated transactions', () => {
+  const a = { a: flat(100, 364) };
+
+  it('follows what was held at each midnight, and tells gains from money put in', () => {
+    const result = value([buy('a', 100, 1, 90), buy('a', 20, 2, 210, { fee: 5 }), sell('a', 10, 1, 120, { fee: 2 })], a, { a: quote(130) });
+    // A purchase counts from the midnight after it.
+    expect([30, 20, 19, 10, 9, 0].map((d) => at(result, d))).toEqual([100, 100, 300, 300, 200, 200]);
+    expect(result.points.at(-1)!.value).toBe(260);
+    expect(result.since).toBeNull();
+    // 215 went in and 118 came out; 260 − 100 − 97 = 63.
+    expect(result.gain).toEqual({ value: 63, added: 97 });
+    expect(result.marks).toEqual([
+      { time: seconds(TODAY - 19), bought: ['A'], sold: [] },
+      { time: seconds(TODAY - 9), bought: [], sold: ['A'] },
+    ]);
+  });
+
+  it('begins at the first midnight after the first purchase', () => {
+    const result = value([buy('a', 12, 1, 90), buy('a', 5, 1, 100)], a);
+    expect(result.points[0]).toEqual({ time: seconds(TODAY - 11), value: 100 });
+    expect(result).toMatchObject({ since: seconds(TODAY - 11), joined: [], gain: { value: 0, added: 100 } });
+  });
+
+  it('counts a transaction of today in the last point only', () => {
+    const result = value([buy('a', 40, 1, 90), sell('a', 0, 1, 130)], a, { a: quote(130) });
+    expect([at(result, 0), result.points.at(-1)!.value]).toEqual([100, 0]);
+    expect(result.gain).toEqual({ value: 30, added: -130 });
+    expect(result.marks).toEqual([{ time: NOW / 1000, bought: [], sold: ['A'] }]);
+    expect(value([buy('a', 0, 1, 90)], a).points).toEqual([]);
+  });
+
+  it('keeps a coin sold within the period in the line until its sale, and leaves out one sold before', () => {
+    const list = [holding('a', 1), buy('b', 200, 1, 1), sell('b', 15, 1, 60), buy('c', 200, 1, 1), sell('c', 40, 1, 9)];
+    const result = value(list, { ...a, b: flat(50, 364), c: flat(7, 364) });
+    expect([at(result, 15), at(result, 14)]).toEqual([150, 100]);
+    expect(heldWithin(buildLedger(list), 30, NOW)).toEqual(['a', 'b']);
+    expect(heldWithin(buildLedger(list), 90, NOW)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('does not call a coin bought during the period a late one, but does when its prices are missing', () => {
+    const list = [holding('a', 1), buy('new', 10, 1, 50)];
+    expect(value(list, { ...a, new: flat(50, 20) })).toMatchObject({ joined: [], gain: { value: 0 } });
+    const late = value(list, { ...a, new: flat(50, 5) });
+    expect(late).toMatchObject({ joined: [{ name: 'NEW' }], gain: null });
+    expect([at(late, 6), at(late, 5)]).toEqual([100, 150]);
+  });
+
+  it('gives no gain when money moved in another currency, unless that was before the line', () => {
+    expect(value([holding('a', 1), buy('a', 5, 1, 90, { currency: 'eur' })], a).gain).toBeNull();
+    expect(value([holding('a', 1), buy('a', 50, 1, 90, { currency: 'eur' })], a).gain).toEqual({ value: 0, added: 0 });
+  });
+
+  it('leaves the money of a coin that is not in the line out of the gain', () => {
+    expect(value([holding('a', 1), buy('x', 5, 1, 999)], a).gain).toEqual({ value: 0, added: 0 });
+  });
+
+  it('names early ended prices only if the coin was still held then', () => {
+    const histories = { ...a, dead: flat(3, 364, 20) };
+    const list = [holding('a', 1), buy('dead', 100, 1, 1)];
+    expect(value([...list, sell('dead', 25, 1, 1)], histories).ended).toEqual([]);
+    expect(value([...list, sell('dead', 10, 1, 1)], histories).ended).toHaveLength(1);
   });
 });
 
