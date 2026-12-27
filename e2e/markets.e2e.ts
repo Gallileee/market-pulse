@@ -19,6 +19,18 @@ test('shows the market and sorts, searches and filters it @phone', async ({ page
   await expect(page.getByText('Nothing matches “nothing like this”.')).toBeVisible();
 });
 
+test('downloads the small logos for the table and a large one for the open coin', async ({ page, api }) => {
+  await page.goto('./');
+  await expect(page.locator('.col-name img')).toHaveCount(4);
+  await expect.poll(() => api.images.toSorted()).toEqual([
+    '/coins/images/1/large/bitcoin.png',
+    '/coins/images/1/small/bitcoin.png',
+    '/coins/images/1/small/dogecoin.png',
+    '/coins/images/1/small/ethereum.png',
+    '/coins/images/1/small/solana.png',
+  ]);
+});
+
 test('keeps the watchlist after a reload', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: 'Add Solana to watchlist' }).click();

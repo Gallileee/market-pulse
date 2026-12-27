@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { searchCoins, type Coin, type CoinMatch, type CoinRef } from '../api';
+import { searchCoins, smallImage, type Coin, type CoinMatch, type CoinRef } from '../api';
 
 interface Props {
   id: string;
@@ -144,7 +144,7 @@ export function CoinPicker({ id, coins, value, onChange, inputRef, errorId }: Pr
 
 export function CoinIcon({ coin, size }: { coin: CoinRef; size: number }) {
   return coin.image ? (
-    <img src={coin.image} alt="" width={size} height={size} />
+    <img src={smallImage(coin.image)} alt="" width={size} height={size} />
   ) : (
     <span className="coin-blank" style={{ width: size, height: size }} aria-hidden="true">
       {(coin.symbol || coin.name).slice(0, 1).toUpperCase()}

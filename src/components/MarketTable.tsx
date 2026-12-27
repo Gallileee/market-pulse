@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Coin } from '../api';
+import { smallImage, type Coin } from '../api';
 import { trend, type Formatters } from '../format';
 import { isSlots, type Slots } from '../compare';
 import { useFlash, useLocalStorage } from '../hooks';
@@ -210,7 +210,7 @@ function Row({ coin, fmt, selected, watched, onSelect, onToggleWatch }: RowProps
       <td className="col-rank muted num">{coin.market_cap_rank}</td>
       <td className="col-name">
         <button className="coin" onClick={() => onSelect(coin.id)} aria-current={selected || undefined}>
-          <img src={coin.image} alt="" width={24} height={24} loading="lazy" />
+          <img src={smallImage(coin.image)} alt="" width={24} height={24} loading="lazy" />
           <span className="coin-name" title={coin.name}>{coin.name}</span>
           <span className="coin-symbol">{coin.symbol.toUpperCase()}</span>
         </button>
