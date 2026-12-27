@@ -25,6 +25,9 @@ describe('smallImage', () => {
     ['https://coin-images.coingecko.com/coins/images/1/thumb/bitcoin.png', 'https://coin-images.coingecko.com/coins/images/1/thumb/bitcoin.png'],
     ['missing_large.png', 'missing_large.png'],
     ['', ''],
+    // The answer isn't checked: a coin without a logo mustn't take the table down.
+    [null, undefined],
+    [undefined, undefined],
   ])('turns %s into %s', (url, small) => {
     expect(api.smallImage(url)).toBe(small);
   });
