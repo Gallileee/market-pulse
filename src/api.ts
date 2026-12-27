@@ -39,6 +39,9 @@ export interface CoinMatch extends CoinRef {
   rank: number | null;
 }
 
+/** The API links 250 px logos; the same file in 50 px is about a seventh of the download, for a logo of up to 24 px. */
+export const smallImage = (url: string) => url.replace(/(\/coins\/images\/\d+)\/large\//, '$1/small/');
+
 /** A coin's price in every currency; `at` is when the source last updated it (ms). */
 export type Quote = Record<Currency, number | null> & { at: number | null };
 export type Prices = Record<string, Quote>;

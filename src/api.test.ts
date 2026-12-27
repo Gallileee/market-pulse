@@ -17,6 +17,19 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
+describe('smallImage', () => {
+  it.each([
+    ['https://coin-images.coingecko.com/coins/images/1/large/bitcoin.png?1696501400', 'https://coin-images.coingecko.com/coins/images/1/small/bitcoin.png?1696501400'],
+    ['https://assets.coingecko.com/coins/images/279/large/large/eth.png', 'https://assets.coingecko.com/coins/images/279/small/large/eth.png'],
+    // Anything else stays as it is.
+    ['https://coin-images.coingecko.com/coins/images/1/thumb/bitcoin.png', 'https://coin-images.coingecko.com/coins/images/1/thumb/bitcoin.png'],
+    ['missing_large.png', 'missing_large.png'],
+    ['', ''],
+  ])('turns %s into %s', (url, small) => {
+    expect(api.smallImage(url)).toBe(small);
+  });
+});
+
 describe('fetchPrices', () => {
   it('asks once for all coins in all currencies', async () => {
     fetchMock.mockResolvedValue(json({ bitcoin: { usd: 1, eur: 2, czk: 3, last_updated_at: 5 } }));

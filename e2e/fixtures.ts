@@ -24,7 +24,7 @@ const COINS: FakeCoin[] = [
 /** Not in the top list; only the search finds it. */
 const VERTCOIN: FakeCoin = { id: 'vertcoin', name: 'Vertcoin', symbol: 'vtc', usd: 0.05, change: 0 };
 
-const image = (id: string) => `https://coin-images.coingecko.com/${id}.png`;
+const image = (id: string) => `https://coin-images.coingecko.com/coins/images/1/large/${id}.png?1696501400`;
 
 type Endpoint = 'markets' | 'global' | 'history' | 'prices' | 'search';
 
@@ -37,6 +37,7 @@ export class FakeApi {
   /** Status to answer with to a history request of one coin. */
   brokenCoins: Record<string, number> = {};
   requests: { endpoint: Endpoint; url: URL }[] = [];
+  images: string[] = [];
   unexpected: string[] = [];
 
   count(endpoint: Endpoint) {
@@ -135,6 +136,7 @@ export const test = base.extend<{ api: FakeApi }>({
         async (route) => {
           const url = new URL(route.request().url());
           if (url.hostname === 'coin-images.coingecko.com') {
+            api.images.push(url.pathname);
             return route.fulfill({ contentType: 'image/svg+xml', body: PIXEL });
           }
           const answer = url.hostname === 'api.coingecko.com' ? api.answer(url) : null;
