@@ -1,6 +1,6 @@
 // What the page does only once, or not at all. Counts, not times.
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import { expect, NOW, test } from './fixtures.ts';
 
 const formatted = (page: Page) => page.evaluate(() => (globalThis as unknown as { formatted: number }).formatted);
 
@@ -37,8 +37,8 @@ test('without the chart library the rest of the page works @phone', async ({ pag
   await expect(page.getByRole('img', { name: /Price chart/ })).toBeVisible();
 });
 
-test('nothing keeps moving once the prices have arrived', async ({ page }) => {
+test('the chart shows as soon as it is ready, without a timer', async ({ page }) => {
+  await page.clock.pauseAt(new Date(NOW.getTime() + 1000));
   await page.goto('./');
-  await expect(page.getByRole('img', { name: /Price chart/ })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expect(page.locator('.chart-canvas canvas').first()).toBeVisible();
 });
