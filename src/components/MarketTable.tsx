@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { smallImage, type Coin } from '../api';
 import { trend, type Formatters } from '../format';
 import { isSlots, type Slots } from '../compare';
@@ -43,7 +43,8 @@ interface Props {
   onToggleWatch: (id: string) => void;
 }
 
-export function MarketTable({ coins, updatedAt, fmt, selectedId, onSelect, watchlist, onToggleWatch }: Props) {
+/** Memoized, like the rows: choosing a coin renders the app three times, and only two of the 50 rows change. */
+export const MarketTable = memo(function MarketTable({ coins, updatedAt, fmt, selectedId, onSelect, watchlist, onToggleWatch }: Props) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>('all');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'rank', dir: 1 });
@@ -173,7 +174,7 @@ export function MarketTable({ coins, updatedAt, fmt, selectedId, onSelect, watch
       )}
     </section>
   );
-}
+});
 
 interface RowProps {
   coin: Coin;
@@ -184,7 +185,7 @@ interface RowProps {
   onToggleWatch: (id: string) => void;
 }
 
-function Row({ coin, fmt, selected, watched, onSelect, onToggleWatch }: RowProps) {
+const Row = memo(function Row({ coin, fmt, selected, watched, onSelect, onToggleWatch }: RowProps) {
   const flash = useFlash(coin.current_price);
   const change = (v: number | null, className = '') => (
     <td className={`right num ${trend(v)} ${className}`}>{fmt.pct(v)}</td>
@@ -226,4 +227,4 @@ function Row({ coin, fmt, selected, watched, onSelect, onToggleWatch }: RowProps
       </td>
     </tr>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 
 interface Props {
   values: number[];
@@ -6,8 +6,10 @@ interface Props {
   height?: number;
 }
 
-/** A tiny dependency-free SVG line chart for the table's "last 7 days" column. */
-export function Sparkline({ values, width = 112, height = 34 }: Props) {
+const sameValues = (a: number[], b: number[]) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]));
+
+/** A tiny dependency-free SVG line chart for the table's "last 7 days" column. The prices come anew every minute, but these seldom differ. */
+export const Sparkline = memo(function Sparkline({ values, width = 112, height = 34 }: Props) {
   const gradientId = 'spark' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   if (values.length < 2) return <svg width={width} height={height} aria-hidden="true" />;
 
@@ -39,4 +41,4 @@ export function Sparkline({ values, width = 112, height = 34 }: Props) {
       <path d={line} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
-}
+}, (a, b) => a.width === b.width && a.height === b.height && sameValues(a.values, b.values));
