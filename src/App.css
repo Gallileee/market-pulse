@@ -64,7 +64,8 @@
   border-radius: 50%;
   background: var(--up);
   box-shadow: 0 0 0 0 var(--up-fill);
-  animation: pulse 2.4s ease-out infinite;
+  /* Once for each new set of prices: repeating it would redraw the page all the time it is open. */
+  animation: pulse 2.4s ease-out;
 }
 .live-dot.busy {
   background: var(--text-faint);
