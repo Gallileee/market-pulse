@@ -261,6 +261,29 @@
   }
 }
 
+/* The text only gives the bar its size. */
+.wait {
+  color: transparent;
+  user-select: none;
+}
+.icon-wait {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.icon-wait.small {
+  width: 24px;
+  height: 24px;
+}
+/* Fifty rows of moving bars would keep a slow phone busy while it loads. */
+.skeleton-row .skeleton {
+  animation: none;
+}
+.skeleton-row .coin-name {
+  color: transparent; /* the dots of a name that is cut off */
+}
+
 /* ---------- tiles ---------- */
 .tiles {
   display: grid;
@@ -674,6 +697,9 @@ tbody tr.selected {
   background: var(--track);
   overflow: hidden;
 }
+.mini-bar.unlimited {
+  visibility: hidden;
+}
 .mini-bar span {
   display: block;
   height: 100%;
@@ -831,16 +857,11 @@ tbody tr.selected {
   font-weight: 600;
   letter-spacing: 0;
 }
-.tile-wait,
 .cell-wait {
   display: inline-block;
   width: 64px;
   height: 14px;
   vertical-align: middle;
-}
-.tile-wait {
-  width: 140px;
-  height: 24px;
 }
 
 .layout.portfolio {
@@ -1312,6 +1333,13 @@ tbody tr.selected {
   }
   .chart-canvas {
     height: 240px;
+  }
+  .chart-placeholder {
+    height: 270px;
+  }
+  /* On a line of its own; beside a long price it would only sometimes fit. */
+  .stats small {
+    display: block;
   }
   .coin-name {
     max-width: 96px;

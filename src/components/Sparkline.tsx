@@ -11,7 +11,7 @@ const sameValues = (a: number[], b: number[]) => a === b || (a.length === b.leng
 /** A tiny dependency-free SVG line chart for the table's "last 7 days" column. The prices come anew every minute, but these seldom differ. */
 export const Sparkline = memo(function Sparkline({ values, width = 112, height = 34 }: Props) {
   const gradientId = 'spark' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  if (values.length < 2) return <svg width={width} height={height} aria-hidden="true" />;
+  if (values.length < 2) return <svg className="spark" width={width} height={height} aria-hidden="true" />;
 
   // ~170 hourly samples is more detail than 112px can show; thin it out.
   const step = Math.max(1, Math.floor(values.length / 56));
