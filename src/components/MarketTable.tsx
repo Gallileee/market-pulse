@@ -5,8 +5,11 @@ import { isSlots, type Slots } from '../compare';
 import { useFlash, useLocalStorage } from '../hooks';
 import { Compare } from './Compare';
 import { Sparkline } from './Sparkline';
+import { Wait } from './Wait';
 
 type SortKey = 'rank' | 'name' | 'price' | 'h1' | 'h24' | 'd7' | 'mcap' | 'volume';
+const TOP = 50;
+
 type View = 'all' | 'watch' | 'compare';
 
 const FIRST_COMPARED: Slots = ['bitcoin', 'ethereum', 'solana', null, null];
@@ -89,7 +92,7 @@ export const MarketTable = memo(function MarketTable({ coins, updatedAt, fmt, se
       <div className="table-toolbar">
         <div className="segmented" role="tablist" aria-label="What to show">
           <button role="tab" aria-selected={view === 'all'} onClick={() => setView('all')}>
-            Top 50
+            Top {TOP}
           </button>
           <button role="tab" aria-selected={view === 'watch'} onClick={() => setView('watch')}>
             Watchlist <span className="count">{watchlist.length}</span>
@@ -143,13 +146,7 @@ export const MarketTable = memo(function MarketTable({ coins, updatedAt, fmt, se
             </thead>
             <tbody>
               {!coins &&
-                Array.from({ length: 10 }, (_, i) => (
-                  <tr key={i} className="skeleton-row">
-                    <td colSpan={10}>
-                      <div className="skeleton" style={{ height: 18 }} />
-                    </td>
-                  </tr>
-                ))}
+                Array.from({ length: view === 'watch' ? watchlist.length : TOP }, (_, i) => <WaitingRow key={i} fmt={fmt} index={i} />)}
               {rows.map((coin) => (
                 <Row
                   key={coin.id}
@@ -228,3 +225,49 @@ const Row = memo(function Row({ coin, fmt, selected, watched, onSelect, onToggle
     </tr>
   );
 });
+
+// One as wide as names get, so the columns are where they will be.
+const NAMES = ['Bitcoin', 'Binance Bridged USDT (BNB Chain)', 'Ethereum', 'Dogecoin', 'Lido Staked Ether'];
+
+/** A row of the same height and with the same columns as the ones to come. */
+function WaitingRow({ fmt, index }: { fmt: Formatters; index: number }) {
+  const change = (className = '') => (
+    <td className={`right num ${className}`}>
+      <Wait>+0.00%</Wait>
+    </td>
+  );
+  return (
+    <tr className="skeleton-row" aria-hidden="true">
+      <td className="col-star">
+        <span className="star" />
+      </td>
+      <td className="col-rank muted num">{index + 1}</td>
+      <td className="col-name">
+        <span className="coin">
+          <span className="skeleton icon-wait small" />
+          <span className="coin-name">
+            <Wait>{NAMES[index % NAMES.length]}</Wait>
+          </span>
+          <span className="coin-symbol">
+            <Wait>BTC</Wait>
+          </span>
+        </span>
+      </td>
+      <td className="right num price">
+        <Wait>{fmt.longPrice}</Wait>
+      </td>
+      {change('hide-md')}
+      {change()}
+      {change('hide-sm')}
+      <td className="right num hide-md">
+        <Wait>{fmt.compact(555.55e9)}</Wait>
+      </td>
+      <td className="right num hide-lg">
+        <Wait>{fmt.compact(55.55e9)}</Wait>
+      </td>
+      <td className="right hide-sm">
+        <Sparkline values={[]} />
+      </td>
+    </tr>
+  );
+}

@@ -18,6 +18,7 @@ import { ImportDialog } from './ImportDialog';
 import { TradeForm, type FormStart } from './TradeForm';
 import { TradeList } from './TradeList';
 import { ValueChart } from './ValueChart';
+import { Wait } from './Wait';
 
 const formatters = Object.fromEntries(CURRENCIES.map((c) => [c, makeFormatters(c)])) as Record<Currency, Formatters>;
 
@@ -179,7 +180,7 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
           <div className="tile">
             <h2 className="tile-label">Current value</h2>
             <div className="tile-value num">
-              {total == null && pending ? <span className="skeleton tile-wait" /> : fmt.money(total)}
+              {total == null && pending ? <Wait>{fmt.money(10_000)}</Wait> : fmt.money(total)}
             </div>
             <div className="tile-foot muted">
               {unpriced > 0
@@ -367,7 +368,13 @@ function priceTime(at: number | null, now: number) {
 }
 
 function Profit({ fmt, value, pct, waiting }: { fmt: Formatters; value: number | null; pct: number | null; waiting?: boolean }) {
-  if (waiting) return <div className="tile-value"><span className="skeleton tile-wait" /></div>;
+  if (waiting) {
+    return (
+      <div className="tile-value num">
+        <Wait>{fmt.signed(10_000)}</Wait> <small><Wait>+00.00%</Wait></small>
+      </div>
+    );
+  }
   return (
     <div className={`tile-value num ${trend(pct ?? value)}`}>
       {fmt.signed(value)} {pct != null && <small>{fmt.pct(pct)}</small>}
@@ -429,7 +436,7 @@ function HoldingRow({ row, fmt, pending, now, hasSales, onSell }: RowProps) {
       <td className="right num" data-label="Cost">{paidFmt.money(position.cost)}</td>
       <td className={`right num ${trend(profitPct ?? profit)}`} data-label="Profit or loss">
         {pending ? wait : paidFmt.signed(profit)}
-        {profitPct != null && <span className="cell-sub">{fmt.pct(profitPct)}</span>}
+        {pending ? <span className="cell-sub">&nbsp;</span> : profitPct != null && <span className="cell-sub">{fmt.pct(profitPct)}</span>}
       </td>
       {realised}
       <td className="right num cell-share" data-label="Share">

@@ -1,5 +1,6 @@
 import type { Coin, Currency, GlobalData } from '../api';
 import { trend, type Formatters } from '../format';
+import { Wait } from './Wait';
 
 interface Props {
   global?: GlobalData;
@@ -12,13 +13,10 @@ export function StatTiles({ global, coins, currency, fmt }: Props) {
   if (!global || !coins) {
     return (
       <section className="tiles" aria-busy="true" aria-label="Market overview">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="tile">
-            <div className="skeleton" style={{ width: '45%', height: 12 }} />
-            <div className="skeleton" style={{ width: '70%', height: 26, marginTop: 12 }} />
-            <div className="skeleton" style={{ width: '100%', height: 6, marginTop: 16 }} />
-          </div>
-        ))}
+        <WaitingTile label="Total market cap" />
+        <WaitingTile label="24 h volume" />
+        <WaitingTile label="Dominance" bar legend />
+        <WaitingTile label="Breadth" bar />
       </section>
     );
   }
@@ -78,5 +76,28 @@ export function StatTiles({ global, coins, currency, fmt }: Props) {
         <div className="tile-foot muted">up vs. down in 24 h</div>
       </div>
     </section>
+  );
+}
+
+function WaitingTile({ label, bar, legend }: { label: string; bar?: boolean; legend?: boolean }) {
+  return (
+    <div className="tile">
+      <h2 className="tile-label">{label}</h2>
+      <div className="tile-value">
+        <Wait>$0.00T</Wait>
+      </div>
+      {bar && <div className="stack skeleton" />}
+      {legend ? (
+        <div className="legend">
+          {['BTC', 'ETH 00.0%', 'Other'].map((text) => (
+            <span key={text}><i /><Wait>{text}</Wait></span>
+          ))}
+        </div>
+      ) : (
+        <div className="tile-foot">
+          <Wait>up vs. down in 24 h</Wait>
+        </div>
+      )}
+    </div>
   );
 }
