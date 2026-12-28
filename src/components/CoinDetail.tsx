@@ -1,7 +1,7 @@
 import type { Coin, History, Range } from '../api';
 import { trend, type Formatters } from '../format';
 import type { AsyncState, Theme } from '../hooks';
-import { PriceChart } from './PriceChart';
+import { PriceChart } from './LazyPriceChart';
 
 const RANGES: { value: Range; label: string; long: string }[] = [
   { value: '1', label: '24H', long: '24 hours' },

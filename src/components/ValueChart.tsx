@@ -4,7 +4,7 @@ import { trend, type Formatters } from '../format';
 import { DAY_MS, heldWithin, PER_WINDOW, PERIODS, valueOverTime, type CoinDay, type TradeMark } from '../history';
 import { useHistories, type Theme } from '../hooks';
 import type { Ledger } from '../ledger';
-import { PriceChart } from './PriceChart';
+import { PriceChart } from './LazyPriceChart';
 
 /** Coins whose history is loaded without asking; at three a minute, a full portfolio would take half an hour. */
 const AT_ONCE = 10;
