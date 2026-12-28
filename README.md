@@ -76,7 +76,7 @@ Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 | `src/compare.ts` | Puts several coins on one scale, the change in percent. |
 | `src/portfolioFile.ts` | The export format: writing it, checking a file that may be anything, and planning a merge or replacement. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
-| `src/components/PriceChart.tsx` | The chart of both views, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. |
+| `src/components/PriceChart.tsx` | The chart of both views, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. `LazyPriceChart.tsx` loads it, with the library, after the first paint. |
 | `src/components/Sparkline.tsx` | A dependency-free SVG sparkline for the table. |
 | `src/components/MarketTable.tsx`, `CoinDetail.tsx`, `StatTiles.tsx`, `Compare.tsx` | The parts of the markets view. |
 | `src/components/Portfolio.tsx`, `TradeForm.tsx`, `TradeList.tsx`, `CoinPicker.tsx`, `ImportDialog.tsx`, `ValueChart.tsx` | The portfolio view, its form, the list of transactions, the coin search (a keyboard-operable combobox), the preview of an import, and the value over time. |
