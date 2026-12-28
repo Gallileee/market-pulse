@@ -12,6 +12,8 @@ export interface Formatters {
   number(v: number | null | undefined): string;
   pct(v: number | null | undefined): string;
   date(unixSeconds: number, withTime: boolean): string;
+  /** As long as the price of a bitcoin, the longest one there is; it keeps the room while prices load. */
+  longPrice: string;
 }
 
 const DASH = '—';
@@ -43,6 +45,7 @@ export function makeFormatters(currency: Currency): Formatters {
 
   return {
     price,
+    longPrice: price(currency === 'czk' ? 1_000_000 : 50_000),
     money,
     signed: (v) => (v != null && v > 0 ? `+${money(v)}` : money(v)),
     axis: (v) => (Math.abs(v) >= 1000 ? whole.format(v) : price(v)),

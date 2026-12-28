@@ -685,7 +685,9 @@ tbody tr.selected {
   margin: 2px 0 0;
   font-weight: 600;
 }
+/* On a line of its own; beside a long price it would only sometimes fit. */
 .stats small {
+  display: block;
   font-weight: 600;
   font-size: 11px;
 }
@@ -1336,10 +1338,6 @@ tbody tr.selected {
   }
   .chart-placeholder {
     height: 270px;
-  }
-  /* On a line of its own; beside a long price it would only sometimes fit. */
-  .stats small {
-    display: block;
   }
   .coin-name {
     max-width: 96px;

@@ -254,7 +254,7 @@ function WaitingRow({ fmt, index }: { fmt: Formatters; index: number }) {
         </span>
       </td>
       <td className="right num price">
-        <Wait>{fmt.price(50_000)}</Wait>
+        <Wait>{fmt.longPrice}</Wait>
       </td>
       {change('hide-md')}
       {change()}

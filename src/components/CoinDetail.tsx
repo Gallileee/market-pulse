@@ -44,8 +44,12 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
       </header>
 
       <div className="detail-price">
-        <span className="big num">{coin ? fmt.price(price) : <Wait>$00,000.00</Wait>}</span>
-        {coin && <span className={`pill ${trend(change24)}`}>{fmt.pct(change24)} 24h</span>}
+        <span className="big num">{coin ? fmt.price(price) : <Wait>{fmt.longPrice}</Wait>}</span>
+        {coin ? (
+          <span className={`pill ${trend(change24)}`}>{fmt.pct(change24)} 24h</span>
+        ) : (
+          <span className="pill flat"><Wait>-0.00% 24h</Wait></span>
+        )}
       </div>
 
       <div className="segmented small" role="tablist" aria-label="Chart range">
@@ -90,8 +94,8 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
           {coin && <span className="range-marker" style={{ left: `${dayPos}%` }} />}
         </div>
         <div className="range-labels num">
-          <span>{coin ? fmt.price(low) : <Wait>$00,000.00</Wait>}</span>
-          <span>{coin ? fmt.price(high) : <Wait>$00,000.00</Wait>}</span>
+          <span>{coin ? fmt.price(low) : <Wait>{fmt.longPrice}</Wait>}</span>
+          <span>{coin ? fmt.price(high) : <Wait>{fmt.longPrice}</Wait>}</span>
         </div>
       </div>
 
@@ -107,7 +111,7 @@ export function CoinDetail({ coin, history, range, onRange, fmt, theme }: Props)
         <div>
           <dt>All-time high</dt>
           <dd className="num">
-            {coin ? fmt.price(coin.ath) : <Wait>$000,000.00</Wait>}{' '}
+            {coin ? fmt.price(coin.ath) : <Wait>{fmt.longPrice}</Wait>}{' '}
             <small className={trend(coin?.ath_change_percentage)}>{coin ? fmt.pct(coin.ath_change_percentage) : <Wait>-00.00%</Wait>}</small>
           </dd>
         </div>
