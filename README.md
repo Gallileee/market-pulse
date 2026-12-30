@@ -101,7 +101,7 @@ Some details worth pointing out:
 - **Young coins and gaps.** A coin whose prices begin later than the others' starts at 0% on its own first day; it
   gets an asterisk and a note with that day. Days without a price are a gap in the line.
 - **Waiting for the API.** The loading counts every request of the page, refused ones too, because they use up the limit as well. Opening it takes three of about five a
-  minute, so the third coin can take a minute or two to appear; the others are drawn meanwhile. A coin that fails is named, with a button to try again.
+  minute, so the third coin can take one to three minutes to appear; the others are drawn meanwhile. A coin that fails is named, with a button to try again.
 
 ## How the portfolio counts
 
