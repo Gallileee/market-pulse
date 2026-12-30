@@ -20,8 +20,9 @@ and no backend.
   dominance as a stacked bar, and market breadth (how many of the top 50 are up vs. down).
 - **Market table**: sortable by any column, searchable (press `/` to jump to search), with a
   starred watchlist kept in `localStorage`. Prices flash green or red when a refresh moves them.
-- **Compare**: up to five of the top 50 coins on one chart, by their change over the week. The legend
-  follows the pointer or the arrow keys.
+- **Compare**: up to five of the top 50 coins on one chart, by their change over 7 days, a month, three months
+  or a year. The legend follows the pointer or the arrow keys, and the lines differ in dash pattern and carry
+  a name as well as a colour.
 - **Coin detail**: an interactive area chart with volume bars (24H / 7D / 1M / 3M / 1Y), a
   crosshair legend showing the price and time under the cursor, the 24 h low–high range with
   the current price marked, and key stats (market cap, volume, all-time high, supply).
@@ -39,6 +40,8 @@ and no backend.
 - **Live data** refreshed every minute while the tab is visible, with an "updated Xs ago"
   indicator, a manual refresh button, skeleton loading states, and a readable error with a retry
   when a request fails. The last good data stays on screen with the age it really has.
+
+![Bitcoin, Ethereum and Solana compared by their change over a year](docs/compare.png)
 
 ## Running it
 
@@ -72,8 +75,8 @@ Pull requests run all of these and the build in `.github/workflows/ci.yml`.
 | `src/hooks.ts` | `useAsync` (loading / error / auto-refresh, drops stale data when the currency changes), `useLocalStorage`, `useTheme`, `useFlash`. |
 | `src/ledger.ts` | From purchases and sales to positions: average cost, fees, realised profit, and what was held on each day. |
 | `src/portfolio.ts` | Reading typed numbers, valuing positions at current prices, loading and saving the transactions. |
-| `src/history.ts` | Loads the coins' daily prices within the rate limit, keeps them for the day, and works out the value over time. |
-| `src/compare.ts` | Puts several coins on one scale, the change in percent. |
+| `src/history.ts` | Loads the coins' daily prices within the rate limit and keeps them for the day, for the portfolio and the comparison; works out the value over time. |
+| `src/compare.ts` | Puts several coins on one scale, the change in percent, from the week's hourly prices or from daily ones. |
 | `src/portfolioFile.ts` | The export format: writing it, checking a file that may be anything, and planning a merge or replacement. |
 | `src/format.ts` | Currency, percentage and compact-number formatting; sub-dollar coins get significant digits instead of `0.00`. |
 | `src/components/PriceChart.tsx` | The chart of both views, built on TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts); colours come from the CSS theme tokens. `LazyPriceChart.tsx` loads it, with the library, after the first paint. |
@@ -88,6 +91,17 @@ Some details worth pointing out:
 - Accessibility: sort state is announced with `aria-sort`, the watchlist stars are toggle buttons
   with `aria-pressed`, the charts have text alternatives, and everything works from the keyboard.
 - Animations respect `prefers-reduced-motion`.
+
+## How the comparison counts
+
+- **The week is free.** It uses the hourly prices the table already has. A longer period is loaded when you
+  choose it, with one request per coin for the whole year, so changing between the longer ones costs nothing.
+- **US dollars throughout**, so switching the currency neither changes nor reloads the lines.
+- **Days are midnights in UTC.** The lines of the longer periods end with the last midnight, not with the current price.
+- **Young coins and gaps.** A coin whose prices begin later than the others' starts at 0% on its own first day; it
+  gets an asterisk and a note with that day. Days without a price are a gap in the line.
+- **Waiting for the API.** The loading counts every request of the page, refused ones too, because they use up the limit as well. Opening it takes three of about five a
+  minute, so the third coin can take a minute or two to appear; the others are drawn meanwhile. A coin that fails is named, with a button to try again.
 
 ## How the portfolio counts
 
@@ -137,8 +151,9 @@ Limits: up to 500 transactions and 100 coins, in one browser, with no sync, so c
 deletes them unless you exported them. An import can be undone until you close the notice, change a
 transaction, or close or reload the page. Average cost is the only method (no FIFO), and moving coins
 between currencies, swaps and tax are not covered. Prices go back a year.
-A tab still open with the version from before transactions keeps saving to the old place: once the new
-version has saved something, what is added in the old tab does not appear here. Reload such a tab.
+A tab still open with the version from before transactions keeps saving to the old place. When it saves something
+while this version is open too, the portfolio says so and offers to take over the purchases it added; what it saved
+while this version was closed is not noticed.
 
 ## Data
 

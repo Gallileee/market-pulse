@@ -92,25 +92,20 @@ export function wait(ms: number, signal?: AbortSignal) {
   });
 }
 
-/** When the last requests were sent, without those that were refused or got no answer. */
-let sent: { at: number }[] = [];
+/** When the last requests were sent. Refused ones too: measured on 30 December 2026, they use up the limit as well. */
+let sent: number[] = [];
 
 /** When fewer than `max` requests, of any kind, will have been sent within the last `windowMs`. */
 export function roomAt(max: number, windowMs: number) {
-  return sent.length < max ? 0 : sent[sent.length - max].at + windowMs;
+  return sent.length < max ? 0 : sent[sent.length - max] + windowMs;
 }
 
 /** Undefined means no readable answer: offline, blocked, or a rate limit in disguise (see `get`). */
 async function request(url: string, signal?: AbortSignal) {
-  const entry = { at: Date.now() };
-  const forget = () => (sent = sent.filter((s) => s !== entry));
-  sent = [...sent.slice(-9), entry];
+  sent = [...sent.slice(-9), Date.now()];
   try {
-    const res = await fetch(url, { signal });
-    if (res.status === 429) forget();
-    return res;
+    return await fetch(url, { signal });
   } catch (error) {
-    forget();
     if (signal?.aborted) throw error;
     return undefined;
   }

@@ -110,7 +110,8 @@ export function Compare({ coins, fmt, slots, onChange, days, onDays, updatedAt }
 
   const ends = lines.map((l) => y(lastOf(l.values) ?? 0));
   const labels = spread(ends, LABEL_GAP, MARGIN.top, HEIGHT - MARGIN.bottom);
-  const dates = inner < 480 ? 4 : 6;
+  const dates = longer ? Math.min(inner < 480 ? 4 : 6, steps) : WEEK;
+  const dateShares = Array.from({ length: dates }, (_, i) => (i + 0.5) / dates).map((s) => (steps ? Math.round(s * steps) / steps : s));
 
   return (
     <div className="compare">
@@ -200,7 +201,7 @@ export function Compare({ coins, fmt, slots, onChange, days, onDays, updatedAt }
                     </text>
                   </g>
                 ))}
-                {Array.from({ length: longer ? dates : WEEK }, (_, i) => (i + 0.5) / (longer ? dates : WEEK)).map((share) => (
+                {dateShares.map((share) => (
                   <text key={share} x={x(share)} y={HEIGHT - 6} textAnchor="middle">
                     {longer
                       ? utcDay(longer.start + Math.round(share * steps), false)
@@ -262,12 +263,15 @@ export function Compare({ coins, fmt, slots, onChange, days, onDays, updatedAt }
         </div>
       )}
       <div className="compare-note muted">
-        {lines.map(({ coin, since, until }) => (
-          <p key={coin.id} hidden={since == null && until == null}>
-            * {since != null && `The prices of ${coin.name} begin on ${utcDay(since)}; it starts at 0% there, later than the others.`}{' '}
-            {until != null && `There are no prices of ${coin.name} after ${utcDay(until)}.`}
-          </p>
-        ))}
+        {lines.map(
+          ({ coin, since, until }) =>
+            (since != null || until != null) && (
+              <p key={coin.id}>
+                * {since != null && `The prices of ${coin.name} begin on ${utcDay(since)}; it starts at 0% there, later than the others.`}{' '}
+                {until != null && `There are no prices of ${coin.name} after ${utcDay(until)}.`}
+              </p>
+            ),
+        )}
         {longer && lines.some((l) => segments(l.values).length > 1) && <p>A gap in a line means days without a price.</p>}
         {longer ? (
           <p>

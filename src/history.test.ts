@@ -235,20 +235,18 @@ describe('loadHistories', () => {
     expect(await done).toBeUndefined();
   });
 
-  it('does not count requests that were refused or got no answer', async () => {
+  it('counts refused requests as well, which use up the limit too', async () => {
     const { fetchPrices } = await import('./api');
-    fetchMock.mockImplementation(async (url) => {
-      if (url.includes('market_chart')) return chart();
-      if (url.includes('=one')) return fail(429);
-      throw new TypeError('Failed to fetch');
-    });
-    const refused = [fetchPrices(['one']), fetchPrices(['two'])].map((p) => p.catch(() => 'refused'));
+    fetchMock.mockImplementation(async (url) => (url.includes('market_chart') ? chart() : fail(429)));
+    const refused = fetchPrices(['one']).catch(() => 'refused');
     await vi.advanceTimersByTimeAsync(24_000);
-    expect(await Promise.all(refused)).toEqual(['refused', 'refused']);
-    expect(fetchMock).toHaveBeenCalledTimes(8);
-    const { loaded } = run(['a', 'b', 'c']);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(Object.keys(loaded)).toEqual(['a', 'b', 'c']);
+    expect(await refused).toBe('refused');
+    // Sent after 0, 4, 12 and 24 seconds, so one more has room.
+    const { loaded } = run(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(Object.keys(loaded)).toEqual(['a']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(Object.keys(loaded)).toEqual(['a', 'b']);
   });
 
   it('asks once a day per coin and currency, also after a reload', async () => {
