@@ -223,6 +223,34 @@ describe('loadHistories', () => {
     expect(asked()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   });
 
+  it('leaves room for what the page has asked for just before', async () => {
+    const { fetchMarkets, fetchGlobal, fetchHistory } = await import('./api');
+    fetchMock.mockImplementation(async (url) => (url.includes('market_chart') ? chart() : new Response('{}')));
+    await Promise.all([fetchMarkets('usd'), fetchGlobal(), fetchHistory('x', 'usd', '7')]);
+    const { loaded, done } = run(['a', 'b', 'c']);
+    await vi.advanceTimersByTimeAsync(64_000);
+    expect(Object.keys(loaded)).toEqual(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(Object.keys(loaded)).toEqual(['a', 'b', 'c']);
+    expect(await done).toBeUndefined();
+  });
+
+  it('does not count requests that were refused or got no answer', async () => {
+    const { fetchPrices } = await import('./api');
+    fetchMock.mockImplementation(async (url) => {
+      if (url.includes('market_chart')) return chart();
+      if (url.includes('=one')) return fail(429);
+      throw new TypeError('Failed to fetch');
+    });
+    const refused = [fetchPrices(['one']), fetchPrices(['two'])].map((p) => p.catch(() => 'refused'));
+    await vi.advanceTimersByTimeAsync(24_000);
+    expect(await Promise.all(refused)).toEqual(['refused', 'refused']);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    const { loaded } = run(['a', 'b', 'c']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(loaded)).toEqual(['a', 'b', 'c']);
+  });
+
   it('asks once a day per coin and currency, also after a reload', async () => {
     await run(['a']).done;
     vi.resetModules();

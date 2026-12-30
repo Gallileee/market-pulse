@@ -34,6 +34,8 @@ export class FakeApi {
   prices: Record<string, number> = Object.fromEntries([...COINS, VERTCOIN].map((c) => [c.id, c.usd]));
   /** Coins whose prices begin only this many days ago. */
   youngerThan: Record<string, number> = {};
+  /** The price a year ago as a share of the one now, if not 0.8. */
+  yearAgo: Record<string, number> = {};
   /** Status to answer with to a history request of one coin. */
   brokenCoins: Record<string, number> = {};
   requests: { endpoint: Endpoint; url: URL }[] = [];
@@ -74,7 +76,8 @@ export class FakeApi {
   }
 
   history(id: string, rate: number, days: number) {
-    const price = (share: number) => this.prices[id] * rate * (0.8 + 0.2 * share);
+    const from = this.yearAgo[id] ?? 0.8;
+    const price = (share: number) => this.prices[id] * rate * (from + (1 - from) * share);
     if (days > 90) {
       // Like CoinGecko: one price at each midnight UTC, the first one short of a year ago, and the current one.
       const midnight = Math.floor(NOW.getTime() / 86_400_000) * 86_400_000;

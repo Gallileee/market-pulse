@@ -52,6 +52,8 @@ export const MarketTable = memo(function MarketTable({ coins, updatedAt, fmt, se
   const [view, setView] = useState<View>('all');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'rank', dir: 1 });
   const [compared, setCompared] = useLocalStorage<Slots>('mp:compare', FIRST_COMPARED, isSlots);
+  // Not saved: a longer period costs requests, so it is loaded when asked for.
+  const [compareDays, setCompareDays] = useState(7);
   const comparing = view === 'compare';
   const search = useRef<HTMLInputElement>(null);
 
@@ -120,7 +122,7 @@ export const MarketTable = memo(function MarketTable({ coins, updatedAt, fmt, se
       </div>
 
       {comparing && coins ? (
-        <Compare coins={coins} fmt={fmt} slots={compared} onChange={setCompared} updatedAt={updatedAt ?? 0} />
+        <Compare coins={coins} fmt={fmt} slots={compared} onChange={setCompared} days={compareDays} onDays={setCompareDays} updatedAt={updatedAt ?? 0} />
       ) : (
         <div className="table-scroll">
           <table>

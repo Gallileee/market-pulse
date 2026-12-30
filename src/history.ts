@@ -1,7 +1,7 @@
 // What the portfolio was worth on past days: loading the coins' daily
 // prices within the API's rate limit, and multiplying them by
-// what was held on each day.
-import { ApiError, fetchHistory, isUsableId, wait, type Currency, type Point, type Prices } from './api';
+// what was held on each day. The comparison of coins uses the same prices.
+import { ApiError, fetchHistory, isUsableId, roomAt, wait, type Currency, type Point, type Prices } from './api';
 import { dayNumber, type Ledger, type Step, type Trade } from './ledger';
 
 export const DAY_MS = 86_400_000;
@@ -63,7 +63,9 @@ function keep(key: string, kept: Kept) {
 }
 
 // Without a key CoinGecko answered five requests a minute when measured (December 2026) and
-// then asked for a minute's rest. Three go to the history; the rest is for current prices.
+// then asked for a minute's rest. Three go to the history; the rest is for current prices. If the page has
+// just used more than its part, as it does when it opens, the history waits.
+const ALL_PER_WINDOW = 5;
 export const PER_WINDOW = 3;
 const WINDOW_MS = 65_000; // exactly a minute was refused at times
 /** Together with the client's own retries this outlasts the minute. */
@@ -71,7 +73,8 @@ const REST_MS = 40_000;
 let recent: number[] = [];
 
 async function turn(signal: AbortSignal) {
-  const over = recent.length >= PER_WINDOW ? recent[0] + WINDOW_MS - Date.now() : 0;
+  const own = recent.length >= PER_WINDOW ? recent[0] + WINDOW_MS : 0;
+  const over = Math.max(own, roomAt(ALL_PER_WINDOW, WINDOW_MS)) - Date.now();
   if (over > 0) await wait(Math.min(over, WINDOW_MS), signal);
   recent = [...recent.slice(1 - PER_WINDOW), Date.now()];
 }
@@ -194,7 +197,7 @@ export function heldWithin(ledger: Ledger, days: number, now: number): string[] 
 }
 
 // The newest day or two can still be missing at the source.
-const SLACK_DAYS = 2;
+export const SLACK_DAYS = 2;
 
 /**
  * What was held at each midnight at the prices of that midnight, ending with everything held
