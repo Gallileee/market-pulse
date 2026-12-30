@@ -68,7 +68,11 @@ test('prices that fail from the start do not keep the chart from staying', async
   api.broken.prices = 429;
   await openPortfolio(page, [holding('bitcoin', 1, 50_000)]);
   await exhaustRetries(page, () => api.count('prices'));
-  await expect(chart(page)).toBeVisible();
+  // The refused requests have used up the minute, so the history waits for the next one.
+  await expect(async () => {
+    await page.clock.runFor(4_000);
+    await expect(chart(page)).toBeVisible({ timeout: 100 });
+  }).toPass();
   for (let i = 0; i < 20; i++) {
     await page.clock.runFor(4_000);
     await expect(chart(page)).toBeVisible({ timeout: 1_000 });

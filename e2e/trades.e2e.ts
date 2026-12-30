@@ -147,3 +147,31 @@ test('exports transactions and imports them elsewhere with nothing changed', asy
   await expect(page.getByRole('dialog')).toContainText('Adds nothing; 2 already here stay as they are.');
   await expect(page.getByRole('listitem').first()).toContainText(/Bought 0.3 BTC for \$20,000.00.*1 Mar 2026, fee \$12.50. Already here/);
 });
+
+test('says when a tab with the first version saves something, and takes over what it added @phone', async ({ page, context }) => {
+  await openTrades(page, [trade('buy', 'bitcoin', '2026-12-01', 1, 90_000)]);
+  await expect(row(page, 'Bitcoin')).toBeVisible();
+  const other = await context.newPage();
+  await other.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: 'the first version' }));
+  await other.goto(page.url().split('#')[0]);
+  const saveThere = (...holdings: object[]) =>
+    other.evaluate((text) => localStorage.setItem('mp:portfolio', text), JSON.stringify({ version: 1, holdings }));
+
+  await saveThere(holding('solana', 10, 1_500));
+  const notice = page.getByRole('alert').filter({ hasText: 'older version of this page' });
+  await expect(notice).toContainText('It has added 1 purchase: Solana.');
+  await saveThere(holding('solana', 10, 1_500), holding('ethereum', 1, 3_000));
+  await expect(notice).toContainText('It has added 2 purchases: Solana, Ethereum.');
+  await expectNoSidewaysScroll(page);
+
+  await notice.getByRole('button', { name: 'Add them here' }).click();
+  await expect(row(page, 'Solana')).toBeVisible();
+  await expect(notice.getByRole('button', { name: /^Add/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row(page, 'Solana')).toHaveCount(0);
+  await notice.getByRole('button', { name: 'Add them here' }).click();
+  await notice.getByRole('button', { name: 'Close' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(row(page, 'Ethereum')).toBeVisible();
+});

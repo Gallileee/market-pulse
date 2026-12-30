@@ -291,6 +291,23 @@ export function loadTrades(store: Store): { trades: Trade[]; problem: boolean } 
   return { trades, problem };
 }
 
+/**
+ * Purchases in what a tab with the first version of the page saved (`after`) that it did not have
+ * when it was first noticed (`before`). It goes on saving to the old key, which is no longer read.
+ */
+export function addedByOldTab(before: string | null, after: string | null): Trade[] {
+  const read = (raw: string | null) => {
+    try {
+      const entries = entriesOf(JSON.parse(raw ?? 'null'));
+      return (entries?.list ?? []).map(entries!.read).filter((t) => typeof t !== 'string');
+    } catch {
+      return [];
+    }
+  };
+  const known = new Set(read(before).map((t) => t.id));
+  return read(after).filter((t) => !known.has(t.id));
+}
+
 /** Returns false when the browser refused to store them. */
 export function saveTrades(trades: Trade[], store: Store): boolean {
   try {

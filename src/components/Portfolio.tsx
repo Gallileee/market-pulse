@@ -3,7 +3,7 @@ import { CURRENCIES, type Coin, type Currency, type Prices } from '../api';
 import { formatAmount, formatShare, makeFormatters, trend, type Formatters } from '../format';
 import { useNow, type PortfolioStore, type Theme } from '../hooks';
 import { buildLedger, putTrade, type Trade } from '../ledger';
-import { BACKUP_KEY, restoreTrade, valuePortfolio, type Row } from '../portfolio';
+import { BACKUP_KEY, overLimit, restoreTrade, valuePortfolio, type Row } from '../portfolio';
 import {
   fileName,
   MAX_FILE_BYTES,
@@ -145,9 +145,44 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
     });
   };
 
+  const { oldTab } = store;
+  const elsewhere = (oldTab ?? []).filter((t) => !trades.some((own) => own.id === t.id));
+  const withElsewhere = [...trades, ...elsewhere];
+  const tooMany = elsewhere.length ? overLimit(withElsewhere) : null;
+  const purchases = elsewhere.length === 1 ? 'purchase' : 'purchases';
+  const addElsewhere = () => {
+    change(() => withElsewhere);
+    setMessage('');
+    offerUndo({ text: `Added ${elsewhere.length} ${purchases} from the other tab`, revert: () => trades, onlyFor: withElsewhere });
+  };
+  const closeOldTab = () => {
+    store.closeOldTab();
+    list.current?.focus({ preventScroll: true });
+  };
+
   return (
     <>
       <h1 className="sr-only">Portfolio</h1>
+      {oldTab && (
+        <div className="notice old-tab" role="alert">
+          <p>
+            Another tab still has an older version of this page, and what you change there does not appear here.
+            {elsewhere.length > 0 &&
+              ` It has added ${elsewhere.length} ${purchases}: ${[...new Set(elsewhere.map((t) => t.coin.name))].join(', ')}.`}{' '}
+            {tooMany} Reload that tab to go on with this version.
+          </p>
+          <div className="old-tab-actions">
+            {elsewhere.length > 0 && !tooMany && (
+              <button className="btn" onClick={addElsewhere}>
+                Add {elsewhere.length === 1 ? 'it' : 'them'} here
+              </button>
+            )}
+            <button className="btn" onClick={closeOldTab}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       {store.problem && (
         <div className="notice" role="alert">
           Some saved transactions could not be read and are left out. The original data is kept in this browser&rsquo;s

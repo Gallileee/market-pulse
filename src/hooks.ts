@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { fetchPrices, type Currency, type Loaded, type Prices } from './api';
 import { loadHistories, type Histories } from './history';
 import type { Trade } from './ledger';
-import { loadTrades, mergePrices, OLD_STORAGE_KEY, saveTrades, STORAGE_KEY } from './portfolio';
+import { addedByOldTab, loadTrades, mergePrices, OLD_STORAGE_KEY, saveTrades, STORAGE_KEY } from './portfolio';
 
 export interface AsyncState<T> {
   data?: T;
@@ -163,15 +163,26 @@ export interface PortfolioStore {
   /** Kept here, so that it outlasts a visit to the other view. */
   undo: Undo | null;
   offerUndo: (undo: Undo | null) => void;
+  /** Set when a tab with the first version of the page has saved something: the purchases it added. */
+  oldTab: Trade[] | null;
+  closeOldTab: () => void;
 }
 
 /** The transactions, saved on every change and kept in step with other open tabs. */
 export function usePortfolio(): PortfolioStore {
   const [state, setState] = useState(() => ({ ...loadTrades(localStorage), saved: true }));
   const [undo, offerUndo] = useState<Undo | null>(null);
+  const [oldTab, setOldTab] = useState<Trade[] | null>(null);
 
   useEffect(() => {
+    let before: string | null | undefined;
     const onStorage = (e: StorageEvent) => {
+      // This version never writes the old key, so only a tab with the first one can have done it.
+      if (e.key === OLD_STORAGE_KEY && e.newValue != null && localStorage.getItem(STORAGE_KEY) != null) {
+        if (before === undefined) before = e.oldValue;
+        setOldTab(addedByOldTab(before, e.newValue));
+        return;
+      }
       // A null key means the whole storage was cleared.
       if (e.key === STORAGE_KEY || e.key === OLD_STORAGE_KEY || e.key === null) setState({ ...loadTrades(localStorage), saved: true });
     };
@@ -183,7 +194,7 @@ export function usePortfolio(): PortfolioStore {
     const trades = edit(state.trades);
     setState({ ...state, trades, saved: saveTrades(trades, localStorage) });
   };
-  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.trades) ? undo : null, offerUndo };
+  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.trades) ? undo : null, offerUndo, oldTab, closeOldTab: () => setOldTab(null) };
 }
 
 /** Prices of the given coins; ones already known stay, with their age, while others are loading or failing. */
