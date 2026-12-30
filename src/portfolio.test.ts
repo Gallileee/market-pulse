@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Currency, Prices } from './api';
 import {
+  addedByOldTab,
   BACKUP_KEY,
   loadTrades,
   MAX_COINS,
@@ -339,6 +340,17 @@ describe('storage', () => {
       expect(saveTrades([], s)).toBe(true);
       expect(loadTrades(s)).toEqual({ trades: [], problem: false });
       expect(s.data.get(OLD_STORAGE_KEY)).toBe(text);
+    });
+
+    it('finds what a tab with the first version has added since', () => {
+      const added = (after: unknown, before: string | null = text) => addedByOldTab(before, typeof after === 'string' ? after : JSON.stringify({ version: 1, holdings: after }));
+      const more = { ...old[0], id: 'c', amount: 3 };
+      expect(added([...old, more])).toMatchObject([{ id: 'c', side: 'buy', amount: 3, total: 1000.55, date: null }]);
+      expect(added([more], null)).toHaveLength(1);
+      // A removal, a changed amount and an unreadable entry are not additions.
+      expect(added([{ ...old[1], amount: 5 }, { ...more, amount: -1 }])).toEqual([]);
+      expect(added('{')).toEqual([]);
+      expect(added([more], '{')).toHaveLength(1);
     });
 
     it('keeps the readable ones and a copy when some are damaged', () => {
