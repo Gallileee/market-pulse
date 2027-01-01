@@ -93,7 +93,7 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
     list.current?.focus({ preventScroll: true });
   };
   const restore = () => {
-    if (undo) change(undo.revert);
+    if (undo) change(undo.revert, { offerAgain: undo.offerAgain });
     if (editing && undo?.onlyFor) open(null);
     setMessage('Restored.');
     closeUndo();
@@ -146,14 +146,19 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
   };
 
   const { oldTab } = store;
-  const elsewhere = (oldTab ?? []).filter((t) => !trades.some((own) => own.id === t.id));
+  const elsewhere = oldTab?.offers ?? [];
   const withElsewhere = [...trades, ...elsewhere];
   const tooMany = elsewhere.length ? overLimit(withElsewhere) : null;
   const purchases = elsewhere.length === 1 ? 'purchase' : 'purchases';
   const addElsewhere = () => {
-    change(() => withElsewhere);
+    change(() => withElsewhere, { added: elsewhere });
     setMessage('');
-    offerUndo({ text: `Added ${elsewhere.length} ${purchases} from the other tab`, revert: () => trades, onlyFor: withElsewhere });
+    offerUndo({
+      text: `Added ${elsewhere.length} ${purchases} from the other tab`,
+      revert: () => trades,
+      onlyFor: withElsewhere,
+      offerAgain: elsewhere,
+    });
   };
   const closeOldTab = () => {
     store.closeOldTab();
@@ -166,10 +171,12 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
       {oldTab && (
         <div className="notice old-tab" role="alert">
           <p>
-            Another tab still has an older version of this page, and what you change there does not appear here.
+            {oldTab.open
+              ? 'Another tab still has an older version of this page, and what you change there does not appear here.'
+              : 'A tab with an older version of this page has saved something that does not appear here.'}
             {elsewhere.length > 0 &&
               ` It has added ${elsewhere.length} ${purchases}: ${[...new Set(elsewhere.map((t) => t.coin.name))].join(', ')}.`}{' '}
-            {tooMany} Reload that tab to go on with this version.
+            {tooMany} {oldTab.open ? 'Reload that tab' : 'If it is still open, reload it'} to go on with this version.
           </p>
           <div className="old-tab-actions">
             {elsewhere.length > 0 && !tooMany && (
@@ -178,7 +185,7 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
               </button>
             )}
             <button className="btn" onClick={closeOldTab}>
-              Close
+              {elsewhere.length > 0 ? `Don't add ${elsewhere.length === 1 ? 'it' : 'them'}` : 'Close'}
             </button>
           </div>
         </div>

@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { Currency, Prices } from './api';
 import {
-  addedByOldTab,
   BACKUP_KEY,
+  loadOldTab,
   loadTrades,
   MAX_COINS,
   MAX_TRADES,
   mergePrices,
   parseAmount,
+  offersOf,
   OLD_STORAGE_KEY,
   overLimit,
+  readAnswered,
+  readOldTab,
   readTrade,
   restoreTrade,
+  saveAnswered,
   saveTrades,
   STALE_MS,
   STORAGE_KEY,
@@ -343,7 +347,10 @@ describe('storage', () => {
     });
 
     it('finds what a tab with the first version has added since', () => {
-      const added = (after: unknown, before: string | null = text) => addedByOldTab(before, typeof after === 'string' ? after : JSON.stringify({ version: 1, holdings: after }));
+      const added = (after: unknown, before: string | null = text) => {
+        const listed = readOldTab(typeof after === 'string' ? after : JSON.stringify({ version: 1, holdings: after }));
+        return offersOf(listed, readOldTab(before).map((t) => t.id), []);
+      };
       const more = { ...old[0], id: 'c', amount: 3 };
       expect(added([...old, more])).toMatchObject([{ id: 'c', side: 'buy', amount: 3, total: 1000.55, date: null }]);
       expect(added([more], null)).toHaveLength(1);
@@ -351,6 +358,22 @@ describe('storage', () => {
       expect(added([{ ...old[1], amount: 5 }, { ...more, amount: -1 }])).toEqual([]);
       expect(added('{')).toEqual([]);
       expect(added([more], '{')).toHaveLength(1);
+    });
+
+    it('offers only what is neither answered nor here, and nothing before an old tab was noticed', () => {
+      const listed = readOldTab(text);
+      expect(offersOf(listed, null, [])).toEqual([]);
+      expect(offersOf(listed, [], []).map((t) => t.id)).toEqual(['a', 'b']);
+      expect(offersOf(listed, ['a'], []).map((t) => t.id)).toEqual(['b']);
+      expect(offersOf(listed, ['a'], [listed[1]])).toEqual([]);
+    });
+
+    it('remembers the answers, and survives damaged ones', () => {
+      const s = memoryStorage({ [OLD_STORAGE_KEY]: text });
+      expect(loadOldTab(s)).toEqual({ listed: [], answered: null });
+      expect(saveAnswered(['a'], s)).toBe(true);
+      expect(loadOldTab(s)).toMatchObject({ listed: [{ id: 'a' }, { id: 'b' }], answered: ['a'] });
+      expect(['{', 'null', '{"a":1}', '["a",5,null]'].map(readAnswered)).toEqual([[], [], [], ['a']]);
     });
 
     it('keeps the readable ones and a copy when some are damaged', () => {
@@ -373,5 +396,7 @@ describe('storage', () => {
     };
     expect(loadTrades(blocked)).toEqual({ trades: [], problem: false });
     expect(saveTrades(list, blocked)).toBe(false);
+    expect(loadOldTab(blocked)).toEqual({ listed: [], answered: null });
+    expect(saveAnswered(['a'], blocked)).toBe(false);
   });
 });
