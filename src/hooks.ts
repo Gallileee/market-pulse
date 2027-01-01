@@ -2,7 +2,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { fetchPrices, type Currency, type Loaded, type Prices } from './api';
 import { loadHistories, type Histories } from './history';
 import type { Trade } from './ledger';
-import { addedByOldTab, loadTrades, mergePrices, OLD_STORAGE_KEY, saveTrades, STORAGE_KEY } from './portfolio';
+import {
+  ANSWERED_KEY,
+  browserStore,
+  loadOldTab,
+  loadTrades,
+  mergePrices,
+  offersOf,
+  OLD_STORAGE_KEY,
+  readOldTab,
+  saveAnswered,
+  saveTrades,
+  STORAGE_KEY,
+} from './portfolio';
 
 export interface AsyncState<T> {
   data?: T;
@@ -151,6 +163,8 @@ export interface Undo {
   revert: (trades: Trade[]) => Trade[];
   /** Set when `revert` is right only for exactly this list, not for one changed since. */
   onlyFor?: Trade[];
+  /** Purchases of an old tab that were added, and are to be offered again. */
+  offerAgain?: Trade[];
 }
 
 export interface PortfolioStore {
@@ -159,42 +173,84 @@ export interface PortfolioStore {
   problem: boolean;
   /** The last change was written to the browser's storage. */
   saved: boolean;
-  change: (edit: (trades: Trade[]) => Trade[]) => void;
+  change: (edit: (trades: Trade[]) => Trade[], oldTab?: { added?: Trade[]; offerAgain?: Trade[] }) => void;
   /** Kept here, so that it outlasts a visit to the other view. */
   undo: Undo | null;
   offerUndo: (undo: Undo | null) => void;
-  /** Set when a tab with the first version of the page has saved something: the purchases it added. */
-  oldTab: Trade[] | null;
+  /**
+   * Set when a tab with the first version of the page has saved something: the purchases it added that
+   * are neither here nor refused. `open` when it did so just now, not before this page was loaded.
+   */
+  oldTab: { offers: Trade[]; open: boolean } | null;
+  /** Refuses what is offered, for good. */
   closeOldTab: () => void;
 }
 
+const idsOf = (trades: Trade[]) => trades.map((t) => t.id);
+
 /** The transactions, saved on every change and kept in step with other open tabs. */
 export function usePortfolio(): PortfolioStore {
-  const [state, setState] = useState(() => ({ ...loadTrades(localStorage), saved: true }));
+  const [state, setState] = useState(() => ({
+    ...loadTrades(browserStore),
+    ...loadOldTab(browserStore),
+    saved: true,
+    oldTabOpen: false,
+  }));
   const [undo, offerUndo] = useState<Undo | null>(null);
-  const [oldTab, setOldTab] = useState<Trade[] | null>(null);
 
   useEffect(() => {
-    let before: string | null | undefined;
+    // Kept for when it cannot be stored: what the old tab had before its first change seen here.
+    let before: string[] | undefined;
     const onStorage = (e: StorageEvent) => {
       // This version never writes the old key, so only a tab with the first one can have done it.
       if (e.key === OLD_STORAGE_KEY && e.newValue != null && localStorage.getItem(STORAGE_KEY) != null) {
-        if (before === undefined) before = e.oldValue;
-        setOldTab(addedByOldTab(before, e.newValue));
+        const first = (before ??= idsOf(readOldTab(e.oldValue)));
+        const { answered } = loadOldTab(browserStore);
+        if (!answered) saveAnswered(first, browserStore);
+        const listed = readOldTab(e.newValue);
+        setState((s) => ({ ...s, listed, answered: s.answered ?? answered ?? first, oldTabOpen: true }));
+        return;
+      }
+      if (e.key === ANSWERED_KEY && e.newValue != null) {
+        setState((s) => ({ ...s, ...loadOldTab(browserStore) }));
         return;
       }
       // A null key means the whole storage was cleared.
-      if (e.key === STORAGE_KEY || e.key === OLD_STORAGE_KEY || e.key === null) setState({ ...loadTrades(localStorage), saved: true });
+      if (e.key === STORAGE_KEY || e.key === OLD_STORAGE_KEY || e.key === null) {
+        const old = loadOldTab(browserStore);
+        // Without stored answers there can still be some here, which the browser refused to store.
+        setState((s) => ({ ...s, ...loadTrades(browserStore), ...(old.answered || e.key === null ? old : {}), saved: true }));
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const change = (edit: (trades: Trade[]) => Trade[]) => {
+  const offers = offersOf(state.listed, state.answered, state.trades);
+
+  const change: PortfolioStore['change'] = (edit, { added = [], offerAgain = [] } = {}) => {
     const trades = edit(state.trades);
-    setState({ ...state, trades, saved: saveTrades(trades, localStorage) });
+    const again = new Set(idsOf(offerAgain));
+    const answered = state.answered && [...new Set([...state.answered, ...idsOf(added)])].filter((id) => !again.has(id));
+    const saved = saveTrades(trades, browserStore);
+    // Only once the purchases themselves are safe. An answer that could not be stored gets another chance here.
+    if (saved && answered) saveAnswered(answered, browserStore);
+    setState({ ...state, trades, answered, saved });
   };
-  return { ...state, change, undo: undo && (!undo.onlyFor || undo.onlyFor === state.trades) ? undo : null, offerUndo, oldTab, closeOldTab: () => setOldTab(null) };
+  const closeOldTab = () => {
+    if (!offers.length) return setState({ ...state, oldTabOpen: false });
+    const answered = [...new Set([...state.answered!, ...idsOf(offers)])];
+    // While the transactions are not saved, neither may be the answers: they can name one that was added.
+    setState({ ...state, answered, oldTabOpen: false, saved: state.saved && saveAnswered(answered, browserStore) });
+  };
+  return {
+    ...state,
+    change,
+    undo: undo && (!undo.onlyFor || undo.onlyFor === state.trades) ? undo : null,
+    offerUndo,
+    oldTab: offers.length || state.oldTabOpen ? { offers, open: state.oldTabOpen } : null,
+    closeOldTab,
+  };
 }
 
 /** Prices of the given coins; ones already known stay, with their age, while others are loading or failing. */

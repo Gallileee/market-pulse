@@ -126,6 +126,9 @@ Some details worth pointing out:
   question, since it can mean 1.234 or 1234.
 - **Data from the first version** is taken over: each holding becomes a purchase without a day, which you can
   fill in. The original stays under `mp:portfolio`; the new data is under `mp:portfolio:v2`.
+- **A tab still running the first version** keeps saving to the old place. When it does so while this version is
+  open, the page offers to add its new purchases. The offer stays, also after a reload, until you accept or refuse
+  it; the answers are kept under `mp:portfolio:old-tab`. What such a tab saved before it was first noticed is not offered.
 - **Damaged saved data** doesn't break the page: readable transactions are kept and the original text is
   copied to `mp:portfolio:unreadable`.
 

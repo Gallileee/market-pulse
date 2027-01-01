@@ -6,6 +6,8 @@ import { isDate, type Position, type Trade } from './ledger';
 export const STORAGE_KEY = 'mp:portfolio:v2';
 /** Holdings saved before there were dates and sales. Read until there is something newer, never written. */
 export const OLD_STORAGE_KEY = 'mp:portfolio';
+/** Ids of the purchases in the old key that need no offer: known from before, added here or refused. */
+export const ANSWERED_KEY = 'mp:portfolio:old-tab';
 export const BACKUP_KEY = 'mp:portfolio:unreadable';
 export const MAX_TRADES = 500;
 /** Keeps the price request to one URL of a safe length. */
@@ -200,6 +202,12 @@ export function restoreTrade(all: Trade[], trade: Trade, index: number): Trade[]
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+/** The browser's storage. Where it is blocked, even reading `localStorage` throws, so that waits until it is used. */
+export const browserStore: Store = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+};
+
 /** Returns the transaction, or the reason why it is not one. */
 export function readTrade(raw: unknown): Trade | string {
   const t = raw as Partial<Trade> | null;
@@ -291,21 +299,52 @@ export function loadTrades(store: Store): { trades: Trade[]; problem: boolean } 
   return { trades, problem };
 }
 
-/**
- * Purchases in what a tab with the first version of the page saved (`after`) that it did not have
- * when it was first noticed (`before`). It goes on saving to the old key, which is no longer read.
- */
-export function addedByOldTab(before: string | null, after: string | null): Trade[] {
-  const read = (raw: string | null) => {
-    try {
-      const entries = entriesOf(JSON.parse(raw ?? 'null'));
-      return (entries?.list ?? []).map(entries!.read).filter((t) => typeof t !== 'string');
-    } catch {
-      return [];
-    }
-  };
-  const known = new Set(read(before).map((t) => t.id));
-  return read(after).filter((t) => !known.has(t.id));
+/** The readable purchases in what a tab with the first version of the page saved. It goes on saving to the old key. */
+export function readOldTab(raw: string | null): Trade[] {
+  try {
+    const entries = entriesOf(JSON.parse(raw ?? 'null'));
+    return (entries?.list ?? []).map(entries!.read).filter((t) => typeof t !== 'string');
+  } catch {
+    return [];
+  }
+}
+
+/** What to offer of an old tab's purchases. Without a list of answers no such tab has been noticed yet. */
+export function offersOf(listed: Trade[], answered: string[] | null, trades: Trade[]): Trade[] {
+  if (!answered) return [];
+  const known = new Set([...answered, ...trades.map((t) => t.id)]);
+  return listed.filter((t) => !known.has(t.id));
+}
+
+/** Null when nothing was saved. A damaged list counts as empty: offering something twice is better than losing it. */
+export function readAnswered(raw: string | null): string[] | null {
+  if (raw == null) return null;
+  try {
+    const ids: unknown = JSON.parse(raw);
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The purchases of an old tab and the answers so far, as they were left by an earlier visit. */
+export function loadOldTab(store: Store): { listed: Trade[]; answered: string[] | null } {
+  try {
+    const answered = readAnswered(store.getItem(ANSWERED_KEY));
+    return { listed: answered ? readOldTab(store.getItem(OLD_STORAGE_KEY)) : [], answered };
+  } catch {
+    return { listed: [], answered: null };
+  }
+}
+
+/** Returns false when the browser refused to store them. */
+export function saveAnswered(ids: string[], store: Store): boolean {
+  try {
+    store.setItem(ANSWERED_KEY, JSON.stringify(ids));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Returns false when the browser refused to store them. */
