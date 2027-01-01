@@ -176,7 +176,7 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
               : 'A tab with an older version of this page has saved something that does not appear here.'}
             {elsewhere.length > 0 &&
               ` It has added ${elsewhere.length} ${purchases}: ${[...new Set(elsewhere.map((t) => t.coin.name))].join(', ')}.`}{' '}
-            {tooMany} {oldTab.open ? 'Reload that tab' : 'If it is still open, reload it'} to go on with this version.
+            {tooMany} {oldTab.open ? 'Reload that tab' : 'If that tab is still open, reload it'} to go on with this version.
           </p>
           <div className="old-tab-actions">
             {elsewhere.length > 0 && !tooMany && (
@@ -185,7 +185,7 @@ export function Portfolio({ store, prices, failed, coins, currency, theme }: Pro
               </button>
             )}
             <button className="btn" onClick={closeOldTab}>
-              {elsewhere.length > 0 ? `Don't add ${elsewhere.length === 1 ? 'it' : 'them'}` : 'Close'}
+              {elsewhere.length > 0 ? `Don’t add ${elsewhere.length === 1 ? 'it' : 'them'}` : 'Close'}
             </button>
           </div>
         </div>

@@ -59,7 +59,7 @@ test('a refused offer does not come back, and a later purchase is offered alone 
   const saveThere = await openOldTab(context, page);
   await saveThere(solana);
   await page.reload();
-  await noticeIn(page).getByRole('button', { name: "Don't add it" }).click();
+  await noticeIn(page).getByRole('button', { name: 'Don’t add it' }).click();
   await expect(noticeIn(page)).toHaveCount(0);
   await page.reload();
   await expect(row(page, 'Bitcoin')).toBeVisible();
@@ -102,7 +102,7 @@ test('two tabs show the same offer, and one answer counts for both', async ({ pa
 
   await saveThere(solana, ethereum);
   await expect(noticeIn(page)).toContainText('It has added 1 purchase: Ethereum.');
-  await noticeIn(page).getByRole('button', { name: "Don't add it" }).click();
+  await noticeIn(page).getByRole('button', { name: 'Don’t add it' }).click();
   await expect(noticeIn(second)).not.toContainText('Ethereum');
   for (const tab of [page, second]) {
     await tab.reload();
@@ -129,7 +129,7 @@ test('keeps the offer when there is no room to save what was accepted', async ({
   await noticeIn(page).getByRole('button', { name: 'Add it here' }).click();
   await expect(page.getByText('This browser refused to save the last change')).toBeVisible();
   await saveThere(solana, ethereum);
-  await noticeIn(page).getByRole('button', { name: "Don't add it" }).click();
+  await noticeIn(page).getByRole('button', { name: 'Don’t add it' }).click();
   await page.reload();
   await expect(noticeIn(page)).toContainText('It has added 2 purchases: Solana, Ethereum.');
 });
@@ -144,7 +144,7 @@ test('says so when a refusal cannot be saved, and does not ask again until the p
     };
   });
   await saveThere(solana);
-  await noticeIn(page).getByRole('button', { name: "Don't add it" }).click();
+  await noticeIn(page).getByRole('button', { name: 'Don’t add it' }).click();
   await expect(page.getByText('This browser refused to save the last change')).toBeVisible();
   await saveThere(solana, ethereum);
   await expect(noticeIn(page)).toContainText('It has added 1 purchase: Ethereum.');
